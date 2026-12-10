@@ -1,0 +1,1 @@
+"""AccountCopilot backend package."""
