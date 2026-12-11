@@ -30,7 +30,7 @@ jobs:
 
       - name: Run pytest
         working-directory: backend
-        run: pytest
+        run: pytest -v
 
   evals:
     name: Evaluation Gate (Deterministic Mock)
@@ -44,17 +44,16 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run eval suite (enabled in Phase 5)
+      - name: Install backend package
         run: |
-          if [ -f evals/run_evals.py ]; then
-            pip install -e "./backend[dev]"
-            python evals/run_evals.py --provider mock --ci-gate
-          else
-            echo "Eval runner not yet added (scheduled for Phase 5)."
-          fi
+          python -m pip install --upgrade pip
+          pip install -e "./backend[dev]"
+
+      - name: Run automated evaluation gate
+        run: python evals/run_evals.py --provider mock --ci-gate
 
   frontend:
-    name: Frontend Typecheck & Build
+    name: Frontend Lint, Typecheck & Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,14 +62,16 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Build frontend (enabled in Phase 4)
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint, typecheck & production build
         working-directory: frontend
         run: |
-          if [ -f package.json ]; then
-            npm ci
-            npm run lint
-            npm run build
-          else
-            echo "Frontend Next.js app not yet initialized (scheduled for Phase 4)."
-          fi
+          npm run lint
+          npx tsc --noEmit
+          npm run build

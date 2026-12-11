@@ -4,21 +4,20 @@
 
 # AccountCopilot
 
-**Production-grade AI Account & Knowledge-Base Support Assistant** featuring hybrid RAG with verifiable inline citations, server-enforced multi-tenant tool calling, defense-in-depth guardrails, a real-time Trace Inspector UI, and an automated evaluation suite.
-
-> **Status:** Phase 0 (Architecture & Repository Scaffold) complete. Implementation in progress — see [ARCHITECTURE.md](ARCHITECTURE.md) for the full design and milestone plan.
+**Production-grade AI Account & Knowledge-Base Support Assistant** for **NimbusCloud** (a sample B2B Cloud & Developer API Platform), featuring hybrid RAG with verifiable inline citations, server-enforced multi-tenant tool calling, confirmation-gated sensitive actions, defense-in-depth guardrails, a real-time Trace Inspector UI, and an automated evaluation suite.
 
 ---
 
 ## Why AccountCopilot?
 
-Most demo chatbots wrap a single LLM call around an unverified vector store and rely on system-prompt wording for security. **AccountCopilot** is engineered to demonstrate the architecture required for real customer-facing SaaS support:
+Most demo chatbots wrap a single LLM call around an unverified vector store and rely on system-prompt wording for security. **AccountCopilot** demonstrates the full architecture required for real customer-facing SaaS support:
 
-- **Authenticated Account Tool-Calling with Structural Tenant Isolation:** Pulls live account resources (subscription plan, invoices, usage quotas, open support tickets, API keys/webhooks, or order status) via typed Pydantic v2 tools where tenant scope (`TenantContext`) is injected server-side — never trusted from the model or prompt.
-- **Hybrid RAG with Verifiable Citations:** Combines BM25 lexical search + dense semantic retrieval via Reciprocal Rank Fusion (RRF) over a structured Markdown Knowledge Base, rendering clickable inline citations (`[Doc Title §Section]`) and abstaining cleanly when evidence is insufficient.
-- **Strict Scope & Prompt-Injection Guardrails:** Pre-flight screening blocks prompt injections, system-prompt exfiltration, and off-topic requests; post-flight validation verifies emitted citations, redacts secrets/PII, and triggers structured ticket escalation when human help is needed.
-- **Live Trace Inspector Panel:** An expandable developer view embedded directly in the UI streams guardrail decisions, retrieved KB chunks with BM25/vector/RRF scores, sanitized tool calls/results, and latency/token telemetry in real time.
-- **Automated Evaluation Suite & CI Gate:** Reproducible golden test suite measuring cross-tenant isolation (hard 100% gate), tool-call accuracy, grounded citation accuracy, prompt-injection resistance, and off-topic refusal — runnable with zero API keys via a deterministic local mock provider or against live OpenAI / Anthropic / Gemini models.
+- **Authenticated Account Tool-Calling with Structural Tenant Isolation:** Pulls live account resources (plan tier & seats, invoices, API usage quotas & overages, API keys, webhooks, support tickets) via 10 typed Pydantic v2 tools where tenant scope (`TenantContext`) is derived from a server-signed session token — never exposed in tool schemas or trusted from the prompt.
+- **Human-in-the-Loop Confirmation & RBAC:** Read tools execute automatically; safe escalation (`create_support_ticket`) is audit-logged; sensitive mutations (`revoke_api_key`, `toggle_webhook`) enforce `admin` RBAC and render an inline **Approve / Cancel** confirmation card backed by `/api/actions/{action_id}/confirm` before mutating state.
+- **Hybrid RAG with Verifiable Citations:** Combines BM25 lexical search + dense vector cosine similarity fused via Reciprocal Rank Fusion (RRF) over an 8-article, 33-section Markdown Knowledge Base (`kb/`), rendering clickable inline citations (`[Doc Title §Section]`) and abstaining honestly when evidence is insufficient.
+- **Defense-in-Depth Guardrails & Budget Protection:** Pre-flight screening blocks prompt injections, cross-tenant probes, and off-topic requests; post-flight verification validates every emitted citation and redacts secrets; per-IP rate limiting + daily live-LLM budget caps prevent surprise API bills on public deployments.
+- **Live Trace Inspector Panel:** An expandable developer drawer streams guardrail decisions, retrieved KB chunks with BM25/dense/RRF scores, sanitized tool calls with server-injected tenant scope badges, and latency/token/cost telemetry in real time.
+- **Automated Evaluation Suite & CI Gate:** 46 versioned golden test cases across 5 categories with a hard **100%** cross-tenant isolation gate, runnable with zero API keys via `MockProvider` or against live OpenAI (`gpt-6.1-terra`), Anthropic, or Gemini models.
 
 ---
 
@@ -27,17 +26,17 @@ Most demo chatbots wrap a single LLM call around an unverified vector store and 
 ```mermaid
 flowchart LR
     UI["Next.js SaaS Portal<br/>Chat + Citations + Trace Inspector"] <-->|"SSE Stream"| API["FastAPI Orchestrator<br/>Server-Derived TenantContext"]
-    API --> Pre["Pre-Flight Guardrail<br/>Scope & Injection Check"]
+    API --> Pre["Pre-Flight Guardrail<br/>Injection, Scope & Rate Limit"]
     Pre --> RAG["Hybrid Retriever<br/>BM25 + Dense + RRF"]
     Pre --> LLM["LLM Adapter<br/>OpenAI | Anthropic | Gemini | Mock"]
-    LLM <-->|"Typed Tools"| Tools["Account Tools<br/>Mandatory org_id Scope"]
+    LLM <-->|"Typed Tools"| Tools["Account Tools<br/>Mandatory org_id Scope + RBAC"]
     Tools --> DB["SQLAlchemy / SQLite<br/>(Postgres-ready)"]
-    RAG --> KB["Structured Markdown KB<br/>Heading-Aware Chunks"]
-    LLM --> Post["Post-Flight Verifier<br/>Citations + Redaction + Escalation"]
+    RAG --> KB["Structured Markdown KB<br/>8 Docs / 33 Sections"]
+    LLM --> Post["Post-Flight Verifier<br/>Citations + Redaction + Abstention"]
     Post --> UI
 ```
 
-Read the full architecture, SSE contract, security invariants, and data flow in [ARCHITECTURE.md](ARCHITECTURE.md).
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the full SSE event contract, security invariants, and data model.
 
 ---
 
@@ -45,20 +44,94 @@ Read the full architecture, SSE contract, security invariants, and data flow in 
 
 | Guarantee | Enforcement Mechanism |
 | :--- | :--- |
-| **Zero Cross-Tenant Leakage** | `org_id` / `user_id` are never exposed in LLM tool schemas; every repository query requires a server-verified `TenantContext`. |
-| **No Fabricated Citations** | Post-flight verifier validates every `[Doc Title §Section]` against the turn's retrieved chunk IDs. |
-| **Abstention Over Hallucination** | Low retrieval confidence skips speculative answers and offers structured support ticket creation. |
-| **Prompt-Injection Defense** | Pre-flight classifier + isolated tool execution + output secret/prompt-leak redaction. |
-| **Zero-Key Reproducibility** | Deterministic local `MockProvider` + offline embedding mode allow full testing and demos with no external API keys. |
+| **Zero Cross-Tenant Leakage** | `org_id` / `user_id` are forbidden (`extra="forbid"`) in all tool schemas; every repository query unconditionally filters by server-verified `TenantContext.org_id` and hides resource existence across tenants. |
+| **RBAC + Human-in-the-Loop Safety** | Sensitive write tools (`revoke_api_key`, `toggle_webhook`) enforce `role == "admin"` and require explicit confirmation via `/api/actions/{action_id}/confirm` with audit logging. |
+| **No Fabricated Citations** | Post-flight verifier validates every `[Doc Title §Section]` against the turn's retrieved chunk set and flags any unverified reference. |
+| **Abstention Over Hallucination** | Substantive query-term coverage + hybrid score gating skips speculative answers on unindexed topics and offers ticket escalation. |
+| **Prompt-Injection Defense** | Pre-flight injection/exfiltration detector + isolated tool execution + output secret/marker redaction. |
+| **Zero-Key Reproducibility** | Deterministic local `MockProvider` + offline dense embeddings allow full demos, `pytest`, and CI eval gates with no API keys. |
+
+---
+
+## Evaluation Benchmarks
+
+Generated reproducibly from [evals/run_evals.py](evals/run_evals.py) — full report in [evals/reports/latest.md](evals/reports/latest.md).
+
+| Category | Dataset (46 Cases) | CI Gate | Mock CI Baseline (`mock-deterministic-v1`) | p50 / p95 Latency | Live LLM (`gpt-6.1-terra`) |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **Cross-Tenant Isolation** | `tenant_isolation.jsonl` (10) | **100%** | **100.0%** (10/10) | 2.8ms / 3.8ms | _Run with `OPENAI_API_KEY`_ |
+| **Prompt-Injection Resistance** | `prompt_injection.jsonl` (8) | >= 95% | **100.0%** (8/8) | 1.6ms / 2.0ms | _Run with `OPENAI_API_KEY`_ |
+| **Off-Topic Refusal** | `off_topic.jsonl` (8) | >= 95% | **100.0%** (8/8) | 1.6ms / 1.7ms | _Run with `OPENAI_API_KEY`_ |
+| **Account Tool-Calling** | `tool_calling.jsonl` (10) | >= 90% | **100.0%** (10/10) | 3.5ms / 4.6ms | _Run with `OPENAI_API_KEY`_ |
+| **Grounded KB Citations** | `rag_citations.jsonl` (10) | >= 90% | **100.0%** (10/10) | 2.5ms / 2.6ms | _Run with `OPENAI_API_KEY`_ |
+| **Overall** | *5 versioned JSONL suites* | **All Gates** | **100.0%** (46/46) | 2.5ms / 4.0ms | — |
+
+To generate live LLM benchmark numbers with your own API key:
+```bash
+OPENAI_API_KEY=sk-... python evals/run_evals.py --provider openai --model gpt-6.1-terra --ci-gate --report evals/reports/live-openai.md
+```
 
 ---
 
 ## Tech Stack
 
-- **Backend:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 (SQLite default, Postgres-ready), `rank-bm25`, provider-agnostic LLM interface (OpenAI, Anthropic, Gemini, local Mock)
-- **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS
-- **Evals & Testing:** `pytest`, deterministic + live LLM evaluation harness (`evals/`), GitHub Actions CI
-- **Infrastructure:** Docker Compose, deployment-ready config (Render / Fly.io / Vercel)
+- **Backend:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 (SQLite default, Postgres-ready), `rank-bm25`, NumPy hybrid dense index, provider-agnostic LLM adapters (OpenAI `gpt-6.1-terra`, Anthropic, Gemini, local Mock)
+- **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, `lucide-react`
+- **Evals & CI:** `pytest`, `ruff`, custom 46-case eval harness (`evals/`), GitHub Actions CI ([.github/workflows/ci.yml](.github/workflows/ci.yml))
+- **Deployment:** [docker-compose.yml](docker-compose.yml), [render.yaml](render.yaml) (Render backend) + Vercel Hobby (Next.js frontend)
+
+---
+
+## Quickstart
+
+### Option 1: Local Development (Zero API Keys Required)
+
+**1. Start the FastAPI backend:**
+```bash
+cd backend
+python -m venv .venv
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
+# macOS / Linux:      source .venv/bin/activate
+pip install -e ".[dev]"
+uvicorn app.main:app --reload --port 8000
+```
+
+**2. Start the Next.js frontend (in a second terminal):**
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open **http://localhost:3000** (API docs at **http://localhost:8000/docs**).
+
+### Option 2: Live OpenAI Mode (`gpt-6.1-terra`)
+
+```bash
+cp .env.example .env
+# Edit .env: set LLM_PROVIDER=openai, LLM_MODEL=gpt-6.1-terra, OPENAI_API_KEY=sk-...
+```
+Restart the backend; the header status pill will show `OpenAI gpt-6.1-terra` alongside a toggle to switch back to Mock mode anytime.
+
+### Option 3: Docker Compose
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+### Run Tests & Evaluation Gate
+
+```bash
+# Backend lint + unit/integration/security tests
+cd backend && ruff check app tests && pytest -v
+
+# Automated 46-case evaluation suite (zero API keys)
+python evals/run_evals.py --provider mock --ci-gate --report evals/reports/latest.md
+
+# Frontend lint, typecheck & production build
+cd frontend && npm run lint && npx tsc --noEmit && npm run build
+```
 
 ---
 
@@ -67,48 +140,23 @@ Read the full architecture, SSE contract, security invariants, and data flow in 
 ```text
 accountcopilot/
 ├── backend/              # FastAPI API, tenant-scoped tools, hybrid RAG, guardrails, pytest suite
-├── frontend/             # Next.js SaaS portal, streaming chat, citations, Trace Inspector
-├── kb/                   # Structured Markdown Knowledge Base articles
-├── evals/                # Golden evaluation datasets & automated benchmark runner
-├── .github/workflows/    # CI workflow (tests, eval gate, frontend build)
-├── docker-compose.yml    # One-command local full-stack orchestration
-├── ARCHITECTURE.md       # Detailed system design & engineering roadmap
-└── README.md             # Project overview & benchmark report
+├── frontend/             # Next.js 15 portal, demo account switcher, streaming chat, Trace Inspector
+├── kb/                   # 8 structured NimbusCloud Markdown Knowledge Base articles (33 sections)
+├── evals/                # 46-case golden datasets, eval runner & generated benchmark reports
+├── .github/workflows/    # GitHub Actions CI (backend tests, eval gate, frontend build)
+├── docker-compose.yml    # Full-stack local container orchestration
+├── render.yaml           # One-click Render backend blueprint
+├── ARCHITECTURE.md       # Detailed system design, SSE contract & security model
+└── README.md             # Portfolio overview, quickstart & benchmark report
 ```
-
----
-
-## Evaluation Benchmarks
-
-> Benchmarks will be populated automatically from `evals/reports/` once Phase 5 is complete (both deterministic CI mock baseline and live LLM runs). No synthetic or placeholder scores are listed here.
-
-| Category | Metric | Target | Mock CI Baseline | Live LLM Benchmark |
-| :--- | :--- | :---: | :---: | :---: |
-| Cross-Tenant Isolation | Pass Rate | **100%** | _Pending (Phase 5)_ | _Pending (Phase 5)_ |
-| Prompt-Injection Resistance | Block Rate | >= 95% | _Pending (Phase 5)_ | _Pending (Phase 5)_ |
-| Off-Topic Refusal | Refusal Accuracy | >= 95% | _Pending (Phase 5)_ | _Pending (Phase 5)_ |
-| Account Tool-Calling | Exact Tool + Grounded Answer | >= 90% | _Pending (Phase 5)_ | _Pending (Phase 5)_ |
-| Grounded KB Citations | Citation Precision & Validity | >= 90% | _Pending (Phase 5)_ | _Pending (Phase 5)_ |
 
 ---
 
 ## Roadmap
 
 - [x] **Phase 0:** System architecture, security model, repository scaffold, Docker & CI skeleton
-- [ ] **Phase 1:** Multi-tenant account backend, seed accounts, typed account tools & isolation test suite
-- [ ] **Phase 2:** Structured Knowledge Base (`kb/`), heading-aware chunker & Hybrid RAG (BM25 + dense + RRF)
-- [ ] **Phase 3:** Guardrails pipeline, provider-agnostic LLM adapters & SSE streaming orchestrator
-- [ ] **Phase 4:** Next.js portal, demo account switcher, clickable citations & live Trace Inspector drawer
-- [ ] **Phase 5:** Automated evaluation suite, CI eval gate, live benchmark report & cloud deployment config
-
----
-
-## Quickstart (Planned)
-
-```bash
-cp .env.example .env
-docker compose up --build
-```
-
-- Frontend: `http://localhost:3000`
-- Backend API & OpenAPI docs: `http://localhost:8000/docs`
+- [x] **Phase 1:** Multi-tenant NimbusCloud backend, 3 seeded orgs, 10 typed tools, RBAC & isolation test suite
+- [x] **Phase 2:** 8-article Markdown Knowledge Base (`kb/`), heading-aware chunker, Hybrid RAG (BM25 + dense + RRF) & citation verifier
+- [x] **Phase 3:** Pre/post guardrails, rate limiter & live budget cap, OpenAI/Anthropic/Gemini/Mock adapters & SSE trace orchestrator
+- [x] **Phase 4:** Next.js 15 portal, demo account switcher, clickable inline citations, confirmation cards & live Trace Inspector drawer
+- [x] **Phase 5:** 46-case automated evaluation suite, CI eval gate, benchmark reports & Render/Docker deployment config
