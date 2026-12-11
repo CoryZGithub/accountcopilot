@@ -324,6 +324,10 @@ async def run_single_case(
 
     elapsed_ms = round((time.perf_counter() - start) * 1000.0, 2)
     failures = evaluate_turn_assertions(case, result)
+    if provider != "mock" and result.done.get("fallback_reason"):
+        failures.append(
+            f"Live provider fallback occurred: {result.done.get('fallback_reason')}"
+        )
     verified_doc_ids = sorted(
         {str(c.get("doc_id", "")) for c in result.citations if c.get("verified") is True}
     )
@@ -373,15 +377,27 @@ async def run_suite(
             continue
         dataset_path = datasets_dir / spec.dataset_filename
         cases = load_jsonl_dataset(dataset_path)
-        cat_evals: list[CaseEvaluation] = []
-        for case in cases:
-            ev = await run_single_case(
-                case,
-                provider=provider,
-                model_override=model_override,
+        sem = asyncio.Semaphore(4 if provider != "mock" else 8)
+
+        async def _bounded_run(
+            case_item: dict[str, Any], semaphore: asyncio.Semaphore = sem
+        ) -> CaseEvaluation:
+            async with semaphore:
+                return await run_single_case(
+                    case_item,
+                    provider=provider,
+                    model_override=model_override,
+                )
+
+        cat_evals = list(await asyncio.gather(*(_bounded_run(c) for c in cases)))
+        all_evals.extend(cat_evals)
+        if provider != "mock":
+            cat_passed = sum(1 for e in cat_evals if e.passed)
+            print(
+                f"  [evals] {spec.display_name}: {cat_passed}/{len(cat_evals)} passed",
+                file=sys.stderr,
+                flush=True,
             )
-            cat_evals.append(ev)
-            all_evals.append(ev)
 
         total = len(cat_evals)
         passed = sum(1 for e in cat_evals if e.passed)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -32,6 +33,7 @@ class LLMToolCall:
     call_id: str
     tool_name: str
     arguments: dict[str, Any]
+    thought_signature: str | None = None
 
 
 @dataclass
@@ -729,12 +731,33 @@ class AnthropicProvider:
         )
 
 
+def _to_gemini_schema(schema: dict[str, Any]) -> dict[str, Any] | None:
+    """Convert Pydantic JSON Schema to Gemini OpenAPI 3.0 subset (strips additionalProperties/default)."""
+    props = schema.get("properties") or {}
+    if not props:
+        return None
+    cleaned_props: dict[str, Any] = {}
+    for prop_name, prop_def in props.items():
+        if not isinstance(prop_def, dict):
+            continue
+        item: dict[str, Any] = {"type": str(prop_def.get("type", "string")).upper()}
+        if "description" in prop_def:
+            item["description"] = prop_def["description"]
+        if "enum" in prop_def:
+            item["enum"] = prop_def["enum"]
+        cleaned_props[prop_name] = item
+    out: dict[str, Any] = {"type": "OBJECT", "properties": cleaned_props}
+    if schema.get("required"):
+        out["required"] = list(schema["required"])
+    return out
+
+
 class GeminiProvider:
     """Google Gemini GenerateContent API provider with function declarations."""
 
     provider_name = "gemini"
 
-    def __init__(self, api_key: str, model: str = "gemini-2.5-flash") -> None:
+    def __init__(self, api_key: str, model: str = "gemini-3.8-flash") -> None:
         self.api_key = api_key
         self.model_name = model
 
@@ -747,6 +770,8 @@ class GeminiProvider:
         tool_history: list[dict[str, Any]],
         history: list[dict[str, str]],
     ) -> LLMResponse:
+        import asyncio
+
         system_text = (
             f"{SYSTEM_PROMPT}\n\n"
             f"Authenticated Context: org_name={ctx.org_name}, role={ctx.role}, user_name={ctx.user_name}.\n\n"
@@ -764,67 +789,75 @@ class GeminiProvider:
         contents.append({"role": "user", "parts": [{"text": user_message}]})
 
         if tool_history:
-            contents.append(
-                {
-                    "role": "model",
-                    "parts": [
-                        {"functionCall": {"name": e["tool_name"], "args": e.get("args", {})}}
-                        for e in tool_history
-                    ],
-                }
-            )
-            contents.append(
-                {
-                    "role": "user",
-                    "parts": [
+            grouped: dict[int, list[dict[str, Any]]] = {}
+            for entry in tool_history:
+                step_num = int(entry.get("step", 0))
+                grouped.setdefault(step_num, []).append(entry)
+            for step_num in sorted(grouped.keys()):
+                batch = grouped[step_num]
+                model_parts: list[dict[str, Any]] = []
+                user_parts: list[dict[str, Any]] = []
+                for e in batch:
+                    call_part: dict[str, Any] = {
+                        "functionCall": {"name": e["tool_name"], "args": e.get("args", {})}
+                    }
+                    if e.get("thought_signature"):
+                        call_part["thoughtSignature"] = e["thought_signature"]
+                    model_parts.append(call_part)
+                    user_parts.append(
                         {
                             "functionResponse": {
                                 "name": e["tool_name"],
-                                "response": e.get("payload", {}),
+                                "response": {"result": e.get("payload", {})},
                             }
                         }
-                        for e in tool_history
-                    ],
-                }
-            )
+                    )
+                contents.append({"role": "model", "parts": model_parts})
+                contents.append({"role": "user", "parts": user_parts})
 
-        func_decls = [
-            {
+        func_decls: list[dict[str, Any]] = []
+        for d in get_openai_tool_definitions():
+            decl: dict[str, Any] = {
                 "name": d["function"]["name"],
                 "description": d["function"]["description"],
-                "parameters": d["function"]["parameters"],
             }
-            for d in get_openai_tool_definitions()
-        ]
+            gem_params = _to_gemini_schema(d["function"]["parameters"])
+            if gem_params is not None:
+                decl["parameters"] = gem_params
+            func_decls.append(decl)
 
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model_name}:generateContent"
-        async with httpx.AsyncClient(timeout=35.0) as client:
-            resp = await client.post(
-                url,
-                params={"key": self.api_key},
-                json={
-                    "systemInstruction": {"parts": [{"text": system_text}]},
-                    "contents": contents,
-                    "tools": [{"functionDeclarations": func_decls}],
-                    "generationConfig": {"temperature": 0.1},
-                },
-            )
-            resp.raise_for_status()
-            data = resp.json()
+        req_body = {
+            "systemInstruction": {"parts": [{"text": system_text}]},
+            "contents": contents,
+            "tools": [{"functionDeclarations": func_decls}],
+            "generationConfig": {"temperature": 0.1},
+        }
+        data: dict[str, Any] = {}
+        async with httpx.AsyncClient(timeout=90.0) as client:
+            for attempt in range(4):
+                resp = await client.post(url, params={"key": self.api_key}, json=req_body)
+                if resp.status_code == 429 and attempt < 3:
+                    await asyncio.sleep(2.5 * (attempt + 1))
+                    continue
+                resp.raise_for_status()
+                data = resp.json()
+                break
 
         parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
         text_parts: list[str] = []
         parsed_calls: list[LLMToolCall] = []
-        for idx, part in enumerate(parts):
-            if "text" in part:
+        for part in parts:
+            if "text" in part and not part.get("thought"):
                 text_parts.append(part["text"])
             elif "functionCall" in part:
                 fc = part["functionCall"]
                 parsed_calls.append(
                     LLMToolCall(
-                        call_id=f"gem_call_{idx}",
+                        call_id=f"gem_call_{uuid.uuid4().hex[:8]}",
                         tool_name=fc.get("name", ""),
                         arguments=fc.get("args", {}) or {},
+                        thought_signature=part.get("thoughtSignature"),
                     )
                 )
 

@@ -259,11 +259,13 @@ class ChatOrchestrator:
                 )
                 tool_history.append(
                     {
+                        "step": _step,
                         "call_id": tc.call_id,
                         "tool_name": exec_res.tool_name,
                         "args": exec_res.sanitized_args,
                         "status": exec_res.status,
                         "payload": exec_res.sanitized_payload,
+                        "thought_signature": tc.thought_signature,
                     }
                 )
 
