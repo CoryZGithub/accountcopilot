@@ -26,8 +26,8 @@ export interface ExampleAccount {
   turns: Record<string, string>;
 }
 
-export async function fetchExamples(): Promise<ExampleAccount[]> {
-  const response = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH}/examples.json`);
+export async function fetchExamples(signal?: AbortSignal): Promise<ExampleAccount[]> {
+  const response = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH}/examples.json`, { signal });
   return parseJsonResponse<ExampleAccount[]>(response);
 }
 
@@ -63,7 +63,9 @@ export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse>
     cache: "no-store",
     signal,
   });
-  return parseJsonResponse<HealthResponse>(res);
+  const health = await parseJsonResponse<HealthResponse>(res);
+  if (health.status !== "ok" || !health.llm_model) throw new Error("Model information unavailable");
+  return health;
 }
 
 export async function fetchDemoAccounts(
@@ -74,7 +76,12 @@ export async function fetchDemoAccounts(
     cache: "no-store",
     signal,
   });
-  return parseJsonResponse<DemoAccountsResponse>(res);
+  const data = await parseJsonResponse<DemoAccountsResponse>(res);
+  if (!Array.isArray(data.accounts) || !data.accounts.length ||
+      data.accounts.some(account => !account.session_token || !account.user_id)) {
+    throw new Error("Demo sessions unavailable");
+  }
+  return data;
 }
 
 export async function fetchAccountSummary(

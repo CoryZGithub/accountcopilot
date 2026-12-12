@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   LoaderCircle,
+  RefreshCw,
   ShieldCheck,
   Square,
 } from "lucide-react";
@@ -26,7 +27,8 @@ interface ChatPaneProps {
   isStreaming: boolean;
   loading: boolean;
   recorded: boolean;
-  liveModel: string | null;
+  liveModel: string | null | undefined;
+  onRetry?: () => void;
   onSwitchAccount: () => void;
   onOpenAccount: (section?: AccountSection) => void;
   onSelectTraceMessage: (messageId: string) => void;
@@ -169,6 +171,7 @@ export function ChatPane(props: ChatPaneProps) {
     activeAccount,
     messages,
     loading,
+    onRetry,
     liveModel,
     recorded,
     isStreaming,
@@ -183,11 +186,13 @@ export function ChatPane(props: ChatPaneProps) {
   const welcome = !messages.length;
   const examples = examplesFor(activeAccount).slice(0, recorded ? 3 : undefined);
   const disabled = !activeAccount || isStreaming;
+  const walkthroughOnly = recorded && !loading && !onRetry;
+  const canSend = !!activeAccount?.session_token && !isStreaming;
 
   function submit(text: string) {
     if (disabled || !text.trim()) return;
     setLibrary(false);
-    setInput("");
+    if (!recorded) setInput("");
     onSendMessage(text.trim());
   }
 
@@ -200,18 +205,18 @@ export function ChatPane(props: ChatPaneProps) {
 
   return (
     <main className={welcome ? "chat landing" : "chat chatting"}>
-      {welcome ? <Welcome recorded={recorded} /> : <Conversation {...props} />}
+      {welcome ? <Welcome recorded={walkthroughOnly} /> : <Conversation {...props} />}
       <div className="chat-width controls">
         <form
           className="composer"
           onSubmit={(event) => {
             event.preventDefault();
-            submit(input);
+            if (canSend) submit(input);
           }}
         >
-          {recorded ? (
+          {walkthroughOnly ? (
             <div className="flex items-center justify-between gap-2 text-sm text-slate-600" role="status">
-              {loading ? "Starting live chat…" : "Recorded walkthrough"}
+              Recorded walkthrough
               <button type="button" className="text-button"
                 onClick={() => welcome ? submit(examples[0].question) : setLibrary(true)}>
                 {welcome ? "Try billing" : "Try another"} <ChevronRight size={15} />
@@ -222,14 +227,13 @@ export function ChatPane(props: ChatPaneProps) {
             rows={1}
             maxLength={2000}
             value={input}
-            disabled={!activeAccount}
             onChange={(event) => setInput(event.target.value)}
             aria-label="Ask AccountCopilot"
-            placeholder={welcome ? "Ask about billing, plans, or usage…" : "Ask another question…"}
+            placeholder={loading ? "Type a question while chat connects…" : welcome ? "Ask about billing, plans, or usage…" : "Ask another question…"}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                submit(input);
+                if (canSend) submit(input);
               }
             }}
           />}
@@ -249,7 +253,7 @@ export function ChatPane(props: ChatPaneProps) {
               <span>{activeAccount?.org_name || (loading ? "Connecting…" : "Offline")}</span>
               <ChevronDown size={15} />
             </button>
-            {welcome || recorded ? (
+            {welcome || walkthroughOnly ? (
               <button
                 type="button"
                 className="view-link"
@@ -273,7 +277,7 @@ export function ChatPane(props: ChatPaneProps) {
                 {2000 - input.length} left
               </span>
             )}
-            {recorded ? null : isStreaming ? (
+            {walkthroughOnly ? null : isStreaming ? (
               <button
                 key="stop"
                 type="button"
@@ -288,7 +292,7 @@ export function ChatPane(props: ChatPaneProps) {
                 key="submit"
                 type="submit"
                 className="send"
-                disabled={disabled || !input.trim()}
+                disabled={!canSend || !input.trim()}
                 aria-label="Send question"
               >
                 <ArrowUp size={23} strokeWidth={2.3} />
@@ -296,10 +300,24 @@ export function ChatPane(props: ChatPaneProps) {
             )}
           </div>
         </form>
+        {(loading || onRetry) && (
+          <div role="status" className="mt-3 flex flex-wrap items-center justify-center gap-2 text-center text-sm text-slate-600">
+            {loading ? (
+              <><LoaderCircle size={15} className="animate-spin" /> Connecting to live chat. This can take a minute.</>
+            ) : (
+              <>
+                Live chat is unavailable.
+                <button type="button" className="text-button" onClick={onRetry}>
+                  <RefreshCw size={14} /> Try again
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {welcome && (
           <section className="examples">
             <div className="flex items-center justify-between">
-              <h2>Pick a question</h2>
+              <h2>{recorded ? "Try a recorded example" : "Pick a question"}</h2>
               {!recorded && <button className="text-button" disabled={disabled} onClick={() => setLibrary(true)}>
                 More examples <ChevronRight size={15} />
               </button>}
@@ -325,7 +343,9 @@ export function ChatPane(props: ChatPaneProps) {
         )}
         <p className="disclosure">
           <ShieldCheck size={15} />
-          {recorded ? "Recorded with sample data · No live requests" : liveModel
+          {walkthroughOnly ? "Recorded with sample data · No live requests"
+            : liveModel === undefined || recorded || !activeAccount ? "Use sample data only"
+            : liveModel
             ? "Use sample data only · " + liveModel
             : "This demo uses sample data and simulated replies."}
         </p>

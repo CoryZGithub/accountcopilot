@@ -19,9 +19,13 @@ npm run dev
 
 Set `NEXT_PUBLIC_API_BASE_URL` (defaults to `http://localhost:8000`) to point at the FastAPI backend.
 
+The signed demo session enables chat independently of the optional health check. Startup reads retry for up to 90 seconds. Visitors can draft a question or explore recorded examples while waiting. Chat submissions and account changes are never retried automatically.
+
 ## Verification
 
 ```bash
 npm run lint
 npm run build
 ```
+
+The Pages workflow also runs `node --test tests/startup.test.mjs` against the static export before publishing. To run it locally, build with the same environment variables and generated examples as the workflow, then install Chromium with `npx playwright-core install chromium --only-shell`. The tests intercept network requests and use no API credits.

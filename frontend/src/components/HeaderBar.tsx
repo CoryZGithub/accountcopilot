@@ -31,7 +31,7 @@ export function HeaderBar({
   isStreaming,
 }: HeaderBarProps) {
   const [guide, setGuide] = useState(false);
-  const live = health && health.llm_provider !== "mock";
+  const live = activeAccount?.session_token && health && health.llm_provider !== "mock";
   const recorded = activeAccount && !activeAccount.session_token;
   const initials = activeAccount?.user_name
     .split(" ")
@@ -136,7 +136,7 @@ export function HeaderBar({
               {recorded
                 ? "These examples replay the server’s answers and traces from a sample database. Free-form questions require the live server."
                 : !health
-                ? "Waiting for the demo server."
+                ? activeAccount ? "Chat is connected. Model details are unavailable." : "Waiting for the demo server."
                 : live && providerMode === "auto"
                   ? "Live replies use an external model. Only use sample information. The demo can fall back to simulated replies."
                   : "Simulated replies use local rules. Account lookups, document searches and permission checks still run on the server."}

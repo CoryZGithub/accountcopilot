@@ -37,6 +37,12 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Test the exported chat during startup failures
+        if: vars.ACCOUNTCOPILOT_API_URL != ''
+        working-directory: frontend
+        run: |
+          npx playwright-core install chromium --only-shell
+          node --test tests/startup.test.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/out

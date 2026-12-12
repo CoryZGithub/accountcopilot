@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, RefreshCw } from "lucide-react";
+import { Check } from "lucide-react";
+import { loadOnStartup } from "@/lib/startup";
 import {
   API_BASE_URL,
   type ExampleAccount,
@@ -46,8 +47,8 @@ function formatSyncTime(): string {
 
 export function AccountCopilotWorkspace() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthLoading, setHealthLoading] = useState(true);
-  const [backendError, setBackendError] = useState<string | null>(null);
+  const [connection, setConnection] = useState<"connecting" | "ready" | "unavailable">("connecting");
+  const [attempt, setAttempt] = useState(0);
 
   const [accounts, setAccounts] = useState<DemoAccount[]>([]);
   const [examples, setExamples] = useState<ExampleAccount[]>([]);
@@ -103,52 +104,53 @@ export function AccountCopilotWorkspace() {
     }
   }, []);
 
-  const bootstrapBackend = useCallback(async () => {
-    setHealthLoading(true);
-    setBackendError(null);
-    // Let visitors inspect real example traces even during a free host's cold start.
-    const preview = process.env.NEXT_PUBLIC_BASE_PATH
-      ? fetchExamples().then(data => {
-          const samples = data.map(({ account }) => ({ ...account, session_token: "" }));
-          setExamples(data);
-          setAccounts(prev => prev.length ? prev : samples);
-          setActiveAccount(prev => prev ?? samples[0]);
-        }).catch(() => false)
-      : null;
-    try {
-      if (!API_BASE_URL) {
-        if (await preview === false) throw new Error("Could not load recorded examples.");
-        return;
-      }
-      const [healthRes, accountsRes] = await Promise.all([
-        fetchHealth(),
-        fetchDemoAccounts(),
-      ]);
-      setHealth(healthRes);
-      setAccounts(accountsRes.accounts);
-      setActiveAccount((prev) => {
-        if (prev) {
-          const stillExists = accountsRes.accounts.find(
-            (a) => a.user_id === prev.user_id
-          );
-          if (stillExists) return stillExists;
-        }
-        return accountsRes.accounts[0] ?? null;
-      });
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Unable to reach AccountCopilot backend.";
-      setBackendError(msg);
-    } finally {
-      setHealthLoading(false);
-    }
+  const reconnect = useCallback(() => {
+    setConnection("connecting");
+    setAttempt(n => n + 1);
   }, []);
 
   useEffect(() => {
-    void bootstrapBackend();
-  }, [bootstrapBackend]);
+    if (connection === "ready") return;
+    window.addEventListener("online", reconnect);
+    if (connection === "unavailable") window.addEventListener("focus", reconnect);
+    return () => {
+      window.removeEventListener("online", reconnect);
+      window.removeEventListener("focus", reconnect);
+    };
+  }, [connection, reconnect]);
+
+  useEffect(() => {
+    const unavailable = () => setConnection("unavailable");
+    const preview = new AbortController();
+    if (process.env.NEXT_PUBLIC_BASE_PATH) {
+      void fetchExamples(preview.signal).then(data => {
+        if (preview.signal.aborted) return;
+        const samples = data.map(({ account }) => ({ ...account, session_token: "" }));
+        if (!samples.length) throw new Error("Missing examples");
+        setExamples(data);
+        setAccounts(prev => prev.length ? prev : samples);
+        setActiveAccount(prev => prev ?? samples[0]);
+        if (!API_BASE_URL) setConnection("ready");
+      }).catch(() => {
+        if (!preview.signal.aborted && !API_BASE_URL) unavailable();
+      });
+    }
+    if (!API_BASE_URL) return () => preview.abort();
+
+    // The model label is optional. A signed session is enough to start chatting.
+    const stopHealth = loadOnStartup(fetchHealth, setHealth, () => setHealth(null));
+    const stopAccounts = loadOnStartup(fetchDemoAccounts, ({ accounts }) => {
+      preview.abort();
+      setAccounts(accounts);
+      setActiveAccount(prev => accounts.find(a => a.user_id === prev?.user_id) ?? accounts[0]);
+      setConnection("ready");
+    }, unavailable);
+    return () => {
+      preview.abort();
+      stopHealth();
+      stopAccounts();
+    };
+  }, [attempt]);
 
   useEffect(() => {
     if (!activeAccount) return;
@@ -579,23 +581,16 @@ export function AccountCopilotWorkspace() {
         chatting={messages.length > 0}
         onClearChat={handleClearChat}
       />
-      {backendError && (
-        <div role="alert" className="flex flex-wrap items-center justify-center gap-2 bg-amber-50 p-3 text-sm text-amber-900">
-          <AlertTriangle size={16} /> Can’t connect to the demo server.
-          <button className="text-button" onClick={bootstrapBackend}>
-            <RefreshCw size={14} /> Try again
-          </button>
-        </div>
-      )}
       <div className="flex min-h-0 flex-1">
         <ChatPane
           key={conversationId}
           activeAccount={activeAccount}
           messages={messages}
           isStreaming={isStreaming}
-          loading={healthLoading}
+          loading={connection === "connecting"}
+          onRetry={connection === "unavailable" ? reconnect : undefined}
           recorded={!!activeAccount && !activeAccount.session_token}
-          liveModel={health && health.llm_provider !== "mock" && providerMode === "auto" ? health.llm_model : null}
+          liveModel={!health ? undefined : health.llm_provider !== "mock" && providerMode === "auto" ? health.llm_model : null}
           onSwitchAccount={() => setAccountPanel("switch")}
           onOpenAccount={section => setAccountPanel(section ?? "details")}
           onSelectTraceMessage={id => {

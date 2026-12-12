@@ -131,6 +131,7 @@
   height: 43px;
   border-radius: 50%;
 }
+.send:disabled { opacity: .55; box-shadow: none; }
 .send:enabled:hover { transform: translateY(-2px); box-shadow: 0 6px 14px #1d5ee555; }
 .send:active { transform: scale(.96); }
 .examples { margin-top: clamp(35px, 5.4vh, 60px); }
