@@ -23,6 +23,6 @@ services:
       - key: RATE_LIMIT_PER_IP_PER_HOUR
         value: "20"
       - key: BACKEND_CORS_ORIGINS
-        value: https://coryzgithub.github.io
+        value: https://coryzgithub.github.io,https://coryzastoupil.dev
       - key: ANTHROPIC_API_KEY
         sync: false
