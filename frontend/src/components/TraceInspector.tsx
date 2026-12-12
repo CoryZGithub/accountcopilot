@@ -356,7 +356,7 @@ export function TraceInspector({
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
               Follow the assistant as it checks permissions, looks up account data
-              and searches the help docs. You’ll also see timing and model details here.
+              and searches the help docs. You’ll also see how long each step takes.
             </p>
           </div>
         ) : (
@@ -474,7 +474,8 @@ export function TraceInspector({
                     <Cpu className="h-3.5 w-3.5 text-slate-400" />
                     <span>
                       {done
-                        ? `${done.provider} · ${done.model}`
+                        ? message.recorded ? "Recorded example" : done.provider === "mock" ? "Simulated reply"
+                          : done.provider === "guardrail" ? "Policy check" : "AI response"
                         : message.isStreaming
                           ? "Streaming…"
                           : "—"}
@@ -482,7 +483,7 @@ export function TraceInspector({
                   </div>
                   {done?.fallback_reason ? (
                     <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                      Fallback: {done.fallback_reason}
+                      Simulated fallback
                     </span>
                   ) : null}
                 </div>

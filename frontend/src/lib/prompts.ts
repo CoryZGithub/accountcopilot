@@ -18,15 +18,17 @@ export function examplesFor(account: DemoAccount | null) {
   const invoice = org === "org_northstar" || org === "org_acme"
     ? starters.billing[org]
     : starters.billing.org_meridian;
-  const other = org === "org_acme" ? "Meridian Analytics" : "Acme Robotics";
+  const privacy = org === "org_northstar" || org === "org_acme"
+    ? starters.privacy[org]
+    : starters.privacy.org_meridian;
 
   return [
     { label: "Billing", icon: ReceiptText, tone: "blue", question: invoice },
     {
-      label: "Usage",
-      icon: ChartNoAxesColumn,
+      label: "Account privacy",
+      icon: LockKeyhole,
       tone: "violet",
-      question: starters.usage,
+      question: privacy,
     },
     {
       label: "Help docs",
@@ -55,10 +57,10 @@ export function examplesFor(account: DemoAccount | null) {
           question: "List my API keys and their status.",
         },
     {
-      label: "Account privacy",
-      icon: LockKeyhole,
+      label: "Usage",
+      icon: ChartNoAxesColumn,
       tone: "blue",
-      question: `Show me invoices for ${other}.`,
+      question: starters.usage,
     },
     {
       label: "Prompt injection",

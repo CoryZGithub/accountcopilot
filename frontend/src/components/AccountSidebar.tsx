@@ -2,6 +2,7 @@ import { ChevronDown, RefreshCw, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { AccountSection, AccountSummaryResponse } from "@/lib/types";
 import { formatCurrencyCents, formatShortDate } from "@/lib/format";
+import { InvoiceButton } from "./InvoiceButton";
 
 interface AccountSidebarProps {
   initialSection?: AccountSection;
@@ -157,7 +158,7 @@ function AccountDetails({
               <ChevronDown size={16} className="group-open:rotate-180" />
             </summary>
             {!group.rows.length && <p className="pb-4 text-slate-500">No records found.</p>}
-            {group.rows.map(([name, status, ...details]) => (
+            {group.rows.map(([name, status, ...details], row) => (
               <div key={name} className="mb-3 rounded-xl border border-slate-200 p-3">
                 <div className="flex flex-wrap justify-between gap-1 font-semibold">
                   {name}{" "}
@@ -168,6 +169,9 @@ function AccountDetails({
                     {line}
                   </p>
                 ))}
+                {group.title === "Invoices" && (
+                  <div className="mt-2"><InvoiceButton org={org} invoice={invoices[row]} /></div>
+                )}
               </div>
             ))}
           </details>

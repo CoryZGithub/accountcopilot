@@ -29,9 +29,12 @@ def record_examples() -> None:
             headers = {"Authorization": f"Bearer {token}"}
             summary = client.get("/api/account/summary", headers=headers).raise_for_status().json()
             turns = {}
-            for question in (prompts["billing"][account["org_id"]], prompts["usage"], prompts["docs"]):
+            privacy = prompts["privacy"][account["org_id"]]
+            for question in (prompts["billing"][account["org_id"]], privacy, prompts["docs"], prompts["usage"]):
                 response = client.post("/api/chat/stream", headers=headers, json={"message": question})
                 frames = response.raise_for_status().text
+                if question == privacy and ("BLOCKED_CROSS_TENANT" not in frames or "event: tool_call" in frames):
+                    raise ValueError("Privacy example must be refused before account tools run")
                 if "event: done" not in frames or "event: pending_action" in frames:
                     raise ValueError(f"Expected a completed read-only example for {question}")
                 turns[question] = frames

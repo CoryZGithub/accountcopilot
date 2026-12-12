@@ -94,7 +94,9 @@ OPENAI_API_KEY=sk-... python evals/run_evals.py --provider openai --model gpt-6.
 
 ## Public demo
 
-The Pages build runs the billing, usage and help questions against three freshly seeded accounts. It publishes the answers, sample records and traces as a labeled, read-only walkthrough. No provider key or session token goes into the static files. The walkthrough stays available while the live server starts.
+Try **Billing** to open a sample invoice PDF, then **Account privacy** to see how a request for another company’s invoices is blocked before any account lookup.
+
+The Pages build runs billing, privacy, usage and help questions against three freshly seeded accounts. It publishes the answers, sample records and traces as a labeled, read-only walkthrough. No provider key or session token goes into the static files. The walkthrough stays available while the live server starts.
 
 To enable free-form chat, deploy [the backend blueprint](render.yaml) with an Anthropic key in Render. Set `BACKEND_CORS_ORIGINS` to the frontend origin, then set the GitHub Actions repository variable `ACCOUNTCOPILOT_API_URL` to the backend HTTPS origin and run **Publish demo**. The client switches to chat when the API responds. The accounts are shared, so use fictional details only. Trace history is disabled in production.
 

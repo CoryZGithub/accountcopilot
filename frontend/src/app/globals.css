@@ -189,6 +189,8 @@
   overflow-wrap: anywhere;
 }
 .popup > div { max-height: 88dvh; }
+.popup:has(.invoice-viewer) { width: min(680px, 100% - 24px); }
+.invoice-viewer:has(iframe) { height: min(78dvh, 920px); }
 .sheet { width: min(430px, 96vw); max-width: none; max-height: none; height: 100dvh; margin: 0 0 0 auto; border-radius: 0; }
 dialog::backdrop { background: #0d234543; backdrop-filter: blur(4px); }
 .guide section { display: flex; gap: 14px; margin-top: 20px; }

@@ -129,14 +129,14 @@ export function HeaderBar({
                   onChange={(e) => onChangeProviderMode(e.target.value as ProviderMode)}
                   disabled={isStreaming}
                 >
-                  <option value="auto">Live · {health.llm_model}</option>
+                  <option value="auto">Live AI</option>
                   <option value="mock">Simulated</option>
                 </select>
               )}
               {recorded
                 ? "These examples replay the server’s answers and traces from a sample database. Free-form questions require the live server."
                 : !health
-                ? activeAccount ? "Chat is connected. Model details are unavailable." : "Waiting for the demo server."
+                ? "Ask about the selected sample account or try a suggested question."
                 : live && providerMode === "auto"
                   ? "Live replies use an external model. Only use sample information. The demo can fall back to simulated replies."
                   : "Simulated replies use local rules. Account lookups, document searches and permission checks still run on the server."}

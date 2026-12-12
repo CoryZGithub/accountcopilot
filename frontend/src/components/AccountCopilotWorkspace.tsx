@@ -45,6 +45,17 @@ function formatSyncTime(): string {
   }).format(new Date());
 }
 
+function includeInvoiceContext(question: string) {
+  // Describe only the controls this client actually renders. This stays in
+  // untrusted user input, subject to the same server-side scope checks.
+  if (!/\b(?:invoices?|bills?|billing)\b/i.test(question) ||
+      !/\b(?:pdfs?|download|print)\b/i.test(question)) return question;
+  const context = "\n\n[Demo interface: These invoices are fictional. Never request payment. " +
+    "View invoice PDF is available under View account > Invoices. " +
+    "For a requested invoice, look up the invoice ID and amount. The interface adds the PDF button below your reply.]";
+  return question.length + context.length <= 2000 ? question + context : question;
+}
+
 export function AccountCopilotWorkspace() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [connection, setConnection] = useState<"connecting" | "ready" | "unavailable">("connecting");
@@ -79,6 +90,7 @@ export function AccountCopilotWorkspace() {
   const summaryRequest = useRef<AbortController | null>(null);
 
   const streamAbortRef = useRef<AbortController | null>(null);
+  const pendingSession = useRef<((account: DemoAccount | null) => void) | null>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   messagesRef.current = messages;
 
@@ -137,7 +149,7 @@ export function AccountCopilotWorkspace() {
     }
     if (!API_BASE_URL) return () => preview.abort();
 
-    // The model label is optional. A signed session is enough to start chatting.
+    // Session availability is independent of the optional response-mode selector.
     const stopHealth = loadOnStartup(fetchHealth, setHealth, () => setHealth(null));
     const stopAccounts = loadOnStartup(fetchDemoAccounts, ({ accounts }) => {
       preview.abort();
@@ -165,6 +177,12 @@ export function AccountCopilotWorkspace() {
       currentSession.current = null;
     };
   }, [activeAccount, examples, loadAccountSummary]);
+
+  useEffect(() => {
+    if (connection !== "connecting") pendingSession.current?.(activeAccount);
+  }, [connection, activeAccount]);
+
+  useEffect(() => () => streamAbortRef.current?.abort(), []);
 
   useEffect(() => {
     const wide = window.matchMedia("(min-width: 1120px)");
@@ -218,6 +236,10 @@ export function AccountCopilotWorkspace() {
 
       const trimmed = text.trim();
       if (!trimmed) return;
+      const recording = !activeAccount.session_token
+        ? examples.find(item => item.account.user_id === activeAccount.user_id)?.turns[trimmed]
+        : undefined;
+      const recorded = typeof recording === "string";
 
       const history: ChatHistoryItem[] = messagesRef.current
         .filter((m) => !m.recorded && m.content.trim().length > 0)
@@ -228,7 +250,7 @@ export function AccountCopilotWorkspace() {
         }));
 
       const userMsg: ChatMessage = {
-        recorded: !activeAccount.session_token,
+        recorded,
         id: generateId("usr"),
         role: "user",
         content: trimmed,
@@ -237,7 +259,7 @@ export function AccountCopilotWorkspace() {
 
       const assistantId = generateId("ast");
       const assistantPlaceholder: ChatMessage = {
-        recorded: !activeAccount.session_token,
+        recorded,
         id: assistantId,
         role: "assistant",
         content: "",
@@ -261,10 +283,32 @@ export function AccountCopilotWorkspace() {
       let shouldRefreshAccount = false;
 
       try {
+        let token = activeAccount.session_token;
+        if (!token && !recorded) {
+          // Wait only for an explicitly submitted question, and only for the
+          // same user and organization. Stop, new chat and account switch cancel it.
+          const session = await new Promise<DemoAccount | null>((resolve, reject) => {
+            const cancel = () => {
+              pendingSession.current = null;
+              reject(new DOMException("Stopped", "AbortError"));
+            };
+            abortController.signal.addEventListener("abort", cancel, { once: true });
+            pendingSession.current = account => {
+              pendingSession.current = null;
+              abortController.signal.removeEventListener("abort", cancel);
+              resolve(account);
+            };
+          });
+          if (!session?.session_token || session.user_id !== activeAccount.user_id ||
+              session.org_id !== activeAccount.org_id) {
+            throw new Error("Your question wasn’t sent. Try an example or ask again.");
+          }
+          token = session.session_token;
+        }
         await streamChat(
-          activeAccount.session_token,
+          token,
           {
-            message: trimmed,
+            message: includeInvoiceContext(trimmed),
             conversation_id: conversationId,
             history,
             provider_override: providerMode === "mock" ? "mock" : null,
@@ -420,7 +464,7 @@ export function AccountCopilotWorkspace() {
             },
           },
           abortController.signal,
-          examples.find(item => item.account.user_id === activeAccount.user_id)?.turns[trimmed]
+          recording
         );
 
         updateAssistantMessage(assistantId, (msg) => ({
@@ -429,8 +473,8 @@ export function AccountCopilotWorkspace() {
           streamStage: msg.streamStage === "error" ? "error" : "done",
         }));
 
-        if (shouldRefreshAccount && activeAccount.session_token) {
-          void loadAccountSummary(activeAccount.session_token);
+        if (shouldRefreshAccount && token) {
+          void loadAccountSummary(token);
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -590,7 +634,8 @@ export function AccountCopilotWorkspace() {
           loading={connection === "connecting"}
           onRetry={connection === "unavailable" ? reconnect : undefined}
           recorded={!!activeAccount && !activeAccount.session_token}
-          liveModel={!health ? undefined : health.llm_provider !== "mock" && providerMode === "auto" ? health.llm_model : null}
+          simulated={health?.llm_provider === "mock" || providerMode === "mock"}
+          summary={summary?.org.org_id === activeAccount?.org_id ? summary : null}
           onSwitchAccount={() => setAccountPanel("switch")}
           onOpenAccount={section => setAccountPanel(section ?? "details")}
           onSelectTraceMessage={id => {

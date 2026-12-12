@@ -61,6 +61,9 @@ export interface InvoiceItem {
   invoice_id: string;
   period: string;
   amount_cents: number;
+  base_amount_usd: number;
+  overage_amount_usd: number;
+  overage_requests: number;
   status: string;
   issued_at: string;
   due_at: string;

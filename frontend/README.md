@@ -19,7 +19,9 @@ npm run dev
 
 Set `NEXT_PUBLIC_API_BASE_URL` (defaults to `http://localhost:8000`) to point at the FastAPI backend.
 
-The signed demo session enables chat independently of the optional health check. Startup reads retry for up to 90 seconds. Visitors can draft a question or explore recorded examples while waiting. Chat submissions and account changes are never retried automatically.
+The signed demo session enables chat independently of the optional health check. Startup reads retry for up to 90 seconds. Visitors can use labeled recordings immediately. An explicitly submitted custom question waits for a matching signed session. Stopping, clearing or switching accounts cancels it. Chat submissions and account changes are never retried automatically.
+
+Invoice buttons use the selected account’s summary. The browser generates a PDF on demand from the blank stationery in `public/invoice-template.pdf`. Run `python scripts/invoice_template.py` with ReportLab installed to regenerate that asset. The data placement is in `src/lib/invoice.ts`.
 
 ## Verification
 

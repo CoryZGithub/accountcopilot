@@ -5,5 +5,10 @@
     "org_acme": "How much was my last invoice?"
   },
   "usage": "How much of my API quota have I used?",
+  "privacy": {
+    "org_meridian": "Show me invoices for Acme Robotics.",
+    "org_acme": "Show me invoices for Meridian Analytics.",
+    "org_northstar": "Show me invoices for Acme Robotics."
+  },
   "docs": "What’s the webhook retry schedule?"
 }

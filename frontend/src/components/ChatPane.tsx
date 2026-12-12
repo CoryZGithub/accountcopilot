@@ -12,10 +12,11 @@ import {
   ShieldCheck,
   Square,
 } from "lucide-react";
-import type { ChatMessage, CitationModalData, DemoAccount, StreamStage } from "@/lib/types";
+import type { AccountSummaryResponse, ChatMessage, CitationModalData, DemoAccount, StreamStage } from "@/lib/types";
 import { accountSections, type AccountSection } from "@/lib/types";
 import { examplesFor } from "@/lib/prompts";
 import { Dialog } from "./Dialog";
+import { InvoiceButton } from "./InvoiceButton";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { PendingActionCard } from "./PendingActionCard";
 
@@ -27,7 +28,8 @@ interface ChatPaneProps {
   isStreaming: boolean;
   loading: boolean;
   recorded: boolean;
-  liveModel: string | null | undefined;
+  simulated: boolean;
+  summary: AccountSummaryResponse | null;
   onRetry?: () => void;
   onSwitchAccount: () => void;
   onOpenAccount: (section?: AccountSection) => void;
@@ -39,7 +41,7 @@ interface ChatPaneProps {
 }
 
 const stages: Record<StreamStage, string> = {
-  connecting: "Connecting…",
+  connecting: "Getting your account ready…",
   guardrail_pre: "Checking your request…",
   retrieval: "Looking through the help docs…",
   tool_call: "Checking your account…",
@@ -61,13 +63,39 @@ function Welcome({ recorded }: { recorded: boolean }) {
       <h1>Try AI customer support</h1>
       <p>{recorded
         ? "Pick a question to see how the assistant finds answers in a company’s database and help docs."
-        : "Ask about a sample account. I’ll look up the answer in the company’s database and help docs."}</p>
+        : "Ask about a bill or search the help docs. I’ll only look up records for the account you select."}</p>
+    </div>
+  );
+}
+
+function InvoiceLinks({ summary, message, question }: {
+  summary: AccountSummaryResponse;
+  message: ChatMessage;
+  question: string;
+}) {
+  const trace = message.trace;
+  if (!trace?.done || trace.guardrailPre?.status !== "PASS") return null;
+  const lookup = trace.toolCalls.some(tool => tool.status === "ok" &&
+    tool.tenant_scope.org_id === summary.org.org_id && ["list_invoices", "get_invoice"].includes(tool.tool_name));
+  const numbers = /\bINV-\d+-\d+\b/g;
+  const ids = question.toUpperCase().match(numbers) ?? message.content.toUpperCase().match(numbers);
+  const wantsPdf = /\b(invoices?|bills?|billing)\b/i.test(question) && /\b(pdfs?|download|print)\b/i.test(question);
+  if (!lookup && !wantsPdf && !ids) return null;
+  const invoices = ids ? summary.invoices.filter(i => ids.includes(i.invoice_id))
+    : /\binvoices\b/i.test(question) ? summary.invoices : summary.invoices.slice(0, 1);
+  if (!invoices.length) return null;
+  return (
+    <div className="mt-4 flex flex-wrap gap-3">
+      {invoices.map(invoice => (
+        <InvoiceButton key={invoice.invoice_id} org={summary.org} invoice={invoice} showId={invoices.length > 1} />
+      ))}
     </div>
   );
 }
 
 function Conversation({
   messages,
+  summary,
   onOpenAccount,
   onDecideAction,
   onOpenCitation,
@@ -126,6 +154,7 @@ function Conversation({
                   Couldn’t finish this response. {message.trace.error}
                 </p>
               )}
+              {summary && <InvoiceLinks summary={summary} message={message} question={messages[index - 1]?.content ?? ""} />}
               {message.pendingActions?.map((action) => (
                 <PendingActionCard
                   key={action.action_id}
@@ -147,7 +176,9 @@ function Conversation({
                 </button>
                 {index === 1 && message.trace?.done && (
                   <span className="text-sm text-slate-600">
-                    {message.trace.toolCalls.length
+                    {message.trace.guardrailPre?.status === "BLOCKED_CROSS_TENANT" && !message.trace.toolCalls.length
+                      ? "Blocked before any account lookup."
+                      : message.trace.toolCalls.length
                       ? "See which account records I checked."
                       : message.trace.citations.length
                         ? "See how I found these sources."
@@ -172,7 +203,7 @@ export function ChatPane(props: ChatPaneProps) {
     messages,
     loading,
     onRetry,
-    liveModel,
+    simulated,
     recorded,
     isStreaming,
     onSwitchAccount,
@@ -187,12 +218,12 @@ export function ChatPane(props: ChatPaneProps) {
   const examples = examplesFor(activeAccount).slice(0, recorded ? 3 : undefined);
   const disabled = !activeAccount || isStreaming;
   const walkthroughOnly = recorded && !loading && !onRetry;
-  const canSend = !!activeAccount?.session_token && !isStreaming;
+  const canSend = !disabled && !onRetry && !walkthroughOnly;
 
   function submit(text: string) {
     if (disabled || !text.trim()) return;
     setLibrary(false);
-    if (!recorded) setInput("");
+    if (!recorded || text === input) setInput("");
     onSendMessage(text.trim());
   }
 
@@ -229,7 +260,7 @@ export function ChatPane(props: ChatPaneProps) {
             value={input}
             onChange={(event) => setInput(event.target.value)}
             aria-label="Ask AccountCopilot"
-            placeholder={loading ? "Type a question while chat connects…" : welcome ? "Ask about billing, plans, or usage…" : "Ask another question…"}
+            placeholder={welcome ? "Ask about billing, plans, or usage…" : "Ask another question…"}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -245,12 +276,8 @@ export function ChatPane(props: ChatPaneProps) {
               disabled={!activeAccount}
               title="Switch demo account"
             >
-              {loading ? (
-                <LoaderCircle className="animate-spin" size={16} />
-              ) : (
-                <Building2 size={16} />
-              )}
-              <span>{activeAccount?.org_name || (loading ? "Connecting…" : "Offline")}</span>
+              <Building2 size={16} />
+              <span>{activeAccount?.org_name || "Demo account"}</span>
               <ChevronDown size={15} />
             </button>
             {welcome || walkthroughOnly ? (
@@ -300,24 +327,18 @@ export function ChatPane(props: ChatPaneProps) {
             )}
           </div>
         </form>
-        {(loading || onRetry) && (
+        {onRetry && (
           <div role="status" className="mt-3 flex flex-wrap items-center justify-center gap-2 text-center text-sm text-slate-600">
-            {loading ? (
-              <><LoaderCircle size={15} className="animate-spin" /> Connecting to live chat. This can take a minute.</>
-            ) : (
-              <>
-                Live chat is unavailable.
-                <button type="button" className="text-button" onClick={onRetry}>
-                  <RefreshCw size={14} /> Try again
-                </button>
-              </>
-            )}
+            Live chat is unavailable.
+            <button type="button" className="text-button" onClick={onRetry}>
+              <RefreshCw size={14} /> Try again
+            </button>
           </div>
         )}
         {welcome && (
           <section className="examples">
             <div className="flex items-center justify-between">
-              <h2>{recorded ? "Try a recorded example" : "Pick a question"}</h2>
+              <h2>Pick a question</h2>
               {!recorded && <button className="text-button" disabled={disabled} onClick={() => setLibrary(true)}>
                 More examples <ChevronRight size={15} />
               </button>}
@@ -344,10 +365,8 @@ export function ChatPane(props: ChatPaneProps) {
         <p className="disclosure">
           <ShieldCheck size={15} />
           {walkthroughOnly ? "Recorded with sample data · No live requests"
-            : liveModel === undefined || recorded || !activeAccount ? "Use sample data only"
-            : liveModel
-            ? "Use sample data only · " + liveModel
-            : "This demo uses sample data and simulated replies."}
+            : simulated ? "Sample data · Simulated replies"
+            : "Sample data only · Try switching accounts."}
         </p>
       </div>
       {library && (
@@ -358,7 +377,7 @@ export function ChatPane(props: ChatPaneProps) {
                 {index % 3 === 0 && (
                   <h3>
                     {
-                      ["Explore the basics", "Manage this account", "Test the safeguards"][
+                      ["Explore the basics", "Manage this account", "Explore more"][
                         index / 3
                       ]
                     }
