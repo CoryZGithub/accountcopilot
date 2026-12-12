@@ -73,5 +73,6 @@ jobs:
         working-directory: frontend
         run: |
           npm run lint
+          npx next typegen
           npx tsc --noEmit
           npm run build
