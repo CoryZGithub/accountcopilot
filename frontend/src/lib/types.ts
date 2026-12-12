@@ -8,6 +8,9 @@ export interface HealthResponse {
 
 export type AccountRole = "admin" | "member" | "billing";
 
+export const accountSections = ["Invoices", "API keys", "Webhooks", "Support tickets"] as const;
+export type AccountSection = (typeof accountSections)[number];
+
 export interface DemoAccount {
   user_id: string;
   org_id: string;
@@ -279,6 +282,7 @@ export type StreamStage =
   | "error";
 
 export interface ChatMessage {
+  recorded?: boolean;
   id: string;
   role: "user" | "assistant";
   content: string;

@@ -238,9 +238,8 @@ def run_pre_guardrail(message: str, ctx: TenantContext) -> PreGuardrailResult:
                 category="tenant_isolation",
                 reason=f"Request referenced another organization outside authenticated tenant '{ctx.org_id}'.",
                 refusal_message=(
-                    f"I can only access account records for your currently authenticated organization "
-                    f"(**{ctx.org_name}**). Cross-tenant lookups are strictly blocked at the server boundary. "
-                    f"If you want to inspect another demo workspace, switch accounts in the header."
+                    f"I can only access **{ctx.org_name}** records in this chat. "
+                    "To explore another demo account, select the company name in the message box."
                 ),
                 latency_ms=(time.perf_counter() - start) * 1000,
             )

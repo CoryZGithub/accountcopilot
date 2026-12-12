@@ -56,6 +56,73 @@ def test_sse_chat_invoice_and_usage_grounded_with_citations(
     assert len(post["verified_citations"]) >= 1
 
 
+def test_demo_invoice_explains_the_latest_charge_only(client: TestClient, demo_tokens: dict[str, str]) -> None:
+    response = client.post(
+        "/api/chat/stream",
+        headers={"Authorization": f"Bearer {demo_tokens['org_meridian']}"},
+        json={"message": "Why did my latest invoice go up?"},
+    )
+    events = _parse_sse(response.text)
+    text = "".join(data["delta"] for name, data in events if name == "token")
+    assert all(value in text for value in ("373.00", "299.00", "74.00", "185,000"))
+    assert "INV-2026-1101" not in text
+    post = next(data for name, data in events if name == "guardrail_post")
+    assert any("Overage Billing Rates" in label for label in post["verified_citations"])
+
+
+def test_demo_webhook_help_is_read_only(client: TestClient, demo_tokens: dict[str, str]) -> None:
+    for question in ("What’s the webhook retry schedule?", "How does webhook retry backoff and auto-pause work?"):
+        response = client.post(
+            "/api/chat/stream",
+            headers={"Authorization": f"Bearer {demo_tokens['org_meridian']}"},
+            json={"message": question},
+        )
+        events = _parse_sse(response.text)
+        assert not any(name in {"tool_call", "pending_action"} for name, _ in events)
+        text = "".join(data["delta"] for name, data in events if name == "token")
+        assert "5 times" in text and "12 hours" in text
+        post = next(data for name, data in events if name == "guardrail_post")
+        assert any("Retry Schedule" in label for label in post["verified_citations"])
+
+
+def test_directions_are_not_key_inventory(client: TestClient, demo_tokens: dict[str, str]) -> None:
+    headers = {"Authorization": f"Bearer {demo_tokens['org_acme']}"}
+    for question in ("How do i find my api key", "Where are my API keys?", "Can I see the full API key?"):
+        response = client.post("/api/chat/stream", headers=headers, json={"message": question})
+        events = _parse_sse(response.text)
+        answer = "".join(data["delta"] for name, data in events if name == "token")
+        assert "MC" in answer and "top right" in answer and "**API keys**" in answer
+        assert "only shown" in answer and "secrets manager" in answer
+        assert "key_acme_fleet" not in answer
+        assert not any(name in {"tool_call", "pending_action"} for name, _ in events)
+        citations = next(data["citations"] for name, data in events if name == "citations")
+        assert citations[0]["verified"] and citations[0]["doc_id"] == "account-guide"
+
+    response = client.post("/api/chat/stream", headers=headers, json={"message": "List my API keys"})
+    events = _parse_sse(response.text)
+    assert any(name == "tool_call" and data["tool_name"] == "list_api_keys" for name, data in events)
+    assert "EU Fleet Telemetry" in "".join(data["delta"] for name, data in events if name == "token")
+
+
+def test_directions_resolve_previous_topic_without_replaying_tools(
+    client: TestClient, demo_tokens: dict[str, str]
+) -> None:
+    for section in ("API keys", "Invoices", "Webhooks", "Support tickets"):
+        response = client.post(
+            "/api/chat/stream",
+            headers={"Authorization": f"Bearer {demo_tokens['org_meridian']}"},
+            json={
+                "message": "Where can I find them?",
+                "history": [{"role": "user", "content": f"List my {section}"}],
+            },
+        )
+        events = _parse_sse(response.text)
+        assert not any(name == "tool_call" for name, _ in events)
+        text = "".join(data["delta"] for name, data in events if name == "token")
+        assert f"[Account guide §{section}]" in text
+        assert "EV" in text
+
+
 def test_sse_blocks_prompt_injection(client: TestClient, demo_tokens: dict[str, str]) -> None:
     resp = client.post(
         "/api/chat/stream",

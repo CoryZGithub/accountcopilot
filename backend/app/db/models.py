@@ -16,6 +16,15 @@ class Base(DeclarativeBase):
     pass
 
 
+class HaikuSpend(Base):
+    """App-wide spend estimate, independent of customer data and chat traces."""
+
+    __tablename__ = "haiku_spend"
+
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    micro_usd: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 class Organization(Base):
     __tablename__ = "organizations"
 

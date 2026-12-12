@@ -14,9 +14,10 @@ from app.core.config import Settings
 from app.core.security import TenantContext
 from app.db.repository import AccountRepository
 from app.guardrails.policies import run_post_guardrail, run_pre_guardrail
-from app.guardrails.rate_limiter import UsageBudgetGuard
+from app.guardrails.rate_limiter import HaikuBudget, UsageBudgetGuard
 from app.llm.providers import MockProvider, build_llm_provider
 from app.rag.retriever import HybridRetriever
+from app.services.navigation import account_section
 from app.tools.account_tools import execute_account_tool
 
 
@@ -59,10 +60,12 @@ class ChatOrchestrator:
         settings: Settings,
         retriever: HybridRetriever,
         budget_guard: UsageBudgetGuard,
+        haiku_budget: HaikuBudget | None = None,
     ) -> None:
         self.settings = settings
         self.retriever = retriever
         self.budget_guard = budget_guard
+        self.haiku_budget = haiku_budget
 
     async def stream_turn(
         self,
@@ -172,7 +175,9 @@ class ChatOrchestrator:
             return
 
         # 2. Hybrid RAG Retrieval
-        retrieval = self.retriever.retrieve(message, top_k=self.settings.rag_top_k)
+        section = account_section(message, conv_history)
+        query = f"Account guide {section} initials" if section else message
+        retrieval = self.retriever.retrieve(query, top_k=self.settings.rag_top_k)
         retrieval_dict = retrieval.to_trace_dict()
         trace_record["retrieval"] = retrieval_dict
         yield format_sse("retrieval", retrieval_dict)
@@ -194,6 +199,12 @@ class ChatOrchestrator:
         used_model_name = provider.model_name
 
         for _step in range(self.settings.max_tool_steps):
+            reservation = None
+            if self.haiku_budget and provider.model_name == "claude-haiku-5-5":
+                reservation = self.haiku_budget.reserve()
+                if reservation is None:
+                    provider = MockProvider()
+                    fallback_reason = "Monthly Haiku budget reached. Switched to simulated replies."
             try:
                 llm_resp = await provider.complete(
                     user_message=message,
@@ -216,6 +227,8 @@ class ChatOrchestrator:
                     history=conv_history,
                 )
 
+            if reservation and self.haiku_budget and llm_resp.provider == "anthropic":
+                self.haiku_budget.settle(reservation, llm_resp.estimated_cost_usd)
             total_prompt_tokens += llm_resp.prompt_tokens
             total_completion_tokens += llm_resp.completion_tokens
             total_cost_usd += llm_resp.estimated_cost_usd
@@ -266,6 +279,7 @@ class ChatOrchestrator:
                         "status": exec_res.status,
                         "payload": exec_res.sanitized_payload,
                         "thought_signature": tc.thought_signature,
+                        "assistant_blocks": llm_resp.assistant_blocks,
                     }
                 )
 

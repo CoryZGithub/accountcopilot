@@ -4,7 +4,8 @@ WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    KB_DIR=/app/kb
+    KB_DIR=/app/kb \
+    DATABASE_URL=sqlite:////app/accountcopilot.db
 
 COPY backend/pyproject.toml ./backend/pyproject.toml
 COPY backend/app ./backend/app

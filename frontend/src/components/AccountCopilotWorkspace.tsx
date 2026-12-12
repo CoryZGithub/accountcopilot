@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { AlertTriangle, Check, RefreshCw } from "lucide-react";
 import {
   API_BASE_URL,
+  type ExampleAccount,
   confirmPendingAction,
+  fetchExamples,
   fetchAccountSummary,
   fetchDemoAccounts,
   fetchHealth,
@@ -12,6 +14,7 @@ import {
 } from "@/lib/api";
 import type {
   AccountSummaryResponse,
+  AccountSection,
   ChatHistoryItem,
   ChatMessage,
   CitationModalData,
@@ -19,6 +22,7 @@ import type {
   HealthResponse,
   ProviderMode,
 } from "@/lib/types";
+import { Dialog } from "./Dialog";
 import { HeaderBar } from "./HeaderBar";
 import { AccountSidebar } from "./AccountSidebar";
 import { ChatPane } from "./ChatPane";
@@ -46,6 +50,7 @@ export function AccountCopilotWorkspace() {
   const [backendError, setBackendError] = useState<string | null>(null);
 
   const [accounts, setAccounts] = useState<DemoAccount[]>([]);
+  const [examples, setExamples] = useState<ExampleAccount[]>([]);
   const [activeAccount, setActiveAccount] = useState<DemoAccount | null>(null);
 
   const [summary, setSummary] = useState<AccountSummaryResponse | null>(null);
@@ -66,33 +71,55 @@ export function AccountCopilotWorkspace() {
   const [activeCitation, setActiveCitation] =
     useState<CitationModalData | null>(null);
 
-  const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
-  const [traceOpen, setTraceOpen] = useState(true);
+  const [accountPanel, setAccountPanel] = useState<"details" | "switch" | AccountSection | null>(null);
+  const [traceOpen, setTraceOpen] = useState(false);
+  const [dockTrace, setDockTrace] = useState(false);
+  const currentSession = useRef<string | null>(null);
+  const summaryRequest = useRef<AbortController | null>(null);
 
   const streamAbortRef = useRef<AbortController | null>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   messagesRef.current = messages;
 
   const loadAccountSummary = useCallback(async (sessionToken: string) => {
+    if (currentSession.current !== sessionToken) return;
+    summaryRequest.current?.abort();
+    const request = new AbortController();
+    summaryRequest.current = request;
     setSummaryLoading(true);
     setSummaryError(null);
     try {
-      const data = await fetchAccountSummary(sessionToken);
+      const data = await fetchAccountSummary(sessionToken, request.signal);
+      if (request.signal.aborted) return;
       setSummary(data);
       setLastSyncedAt(formatSyncTime());
     } catch (err) {
+      if (request.signal.aborted) return;
       const msg =
         err instanceof Error ? err.message : "Failed to load account summary.";
       setSummaryError(msg);
     } finally {
-      setSummaryLoading(false);
+      if (!request.signal.aborted) setSummaryLoading(false);
     }
   }, []);
 
   const bootstrapBackend = useCallback(async () => {
     setHealthLoading(true);
     setBackendError(null);
+    // Let visitors inspect real example traces even during a free host's cold start.
+    const preview = process.env.NEXT_PUBLIC_BASE_PATH
+      ? fetchExamples().then(data => {
+          const samples = data.map(({ account }) => ({ ...account, session_token: "" }));
+          setExamples(data);
+          setAccounts(prev => prev.length ? prev : samples);
+          setActiveAccount(prev => prev ?? samples[0]);
+        }).catch(() => false)
+      : null;
     try {
+      if (!API_BASE_URL) {
+        if (await preview === false) throw new Error("Could not load recorded examples.");
+        return;
+      }
       const [healthRes, accountsRes] = await Promise.all([
         fetchHealth(),
         fetchDemoAccounts(),
@@ -125,14 +152,24 @@ export function AccountCopilotWorkspace() {
 
   useEffect(() => {
     if (!activeAccount) return;
-    void loadAccountSummary(activeAccount.session_token);
-  }, [activeAccount, loadAccountSummary]);
-
-  // Collapse trace drawer by default on narrow viewports so mobile users see chat first
-  useEffect(() => {
-    if (typeof window !== "undefined" && window.innerWidth < 1280) {
-      setTraceOpen(false);
+    if (!activeAccount.session_token) {
+      setSummary(examples.find(item => item.account.user_id === activeAccount.user_id)?.summary ?? null);
+      return;
     }
+    currentSession.current = activeAccount.session_token;
+    void loadAccountSummary(activeAccount.session_token);
+    return () => {
+      summaryRequest.current?.abort();
+      currentSession.current = null;
+    };
+  }, [activeAccount, examples, loadAccountSummary]);
+
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 1120px)");
+    const sync = () => setDockTrace(wide.matches);
+    sync();
+    wide.addEventListener("change", sync);
+    return () => wide.removeEventListener("change", sync);
   }, []);
 
   const handleSelectAccount = useCallback((account: DemoAccount) => {
@@ -144,6 +181,9 @@ export function AccountCopilotWorkspace() {
     setSelectedTraceMessageId(null);
     setConversationId(generateId("conv"));
     setSummary(null);
+    setLastSyncedAt(null);
+    setActiveCitation(null);
+    setTraceOpen(false);
   }, []);
 
   const handleStopStreaming = useCallback(() => {
@@ -178,14 +218,15 @@ export function AccountCopilotWorkspace() {
       if (!trimmed) return;
 
       const history: ChatHistoryItem[] = messagesRef.current
-        .filter((m) => m.content.trim().length > 0)
+        .filter((m) => !m.recorded && m.content.trim().length > 0)
         .slice(-12)
         .map((m) => ({
           role: m.role,
-          content: m.content,
+          content: m.content.slice(0, 4000),
         }));
 
       const userMsg: ChatMessage = {
+        recorded: !activeAccount.session_token,
         id: generateId("usr"),
         role: "user",
         content: trimmed,
@@ -194,6 +235,7 @@ export function AccountCopilotWorkspace() {
 
       const assistantId = generateId("ast");
       const assistantPlaceholder: ChatMessage = {
+        recorded: !activeAccount.session_token,
         id: assistantId,
         role: "assistant",
         content: "",
@@ -375,7 +417,8 @@ export function AccountCopilotWorkspace() {
               }));
             },
           },
-          abortController.signal
+          abortController.signal,
+          examples.find(item => item.account.user_id === activeAccount.user_id)?.turns[trimmed]
         );
 
         updateAssistantMessage(assistantId, (msg) => ({
@@ -384,7 +427,7 @@ export function AccountCopilotWorkspace() {
           streamStage: msg.streamStage === "error" ? "error" : "done",
         }));
 
-        if (shouldRefreshAccount) {
+        if (shouldRefreshAccount && activeAccount.session_token) {
           void loadAccountSummary(activeAccount.session_token);
         }
       } catch (err) {
@@ -394,7 +437,7 @@ export function AccountCopilotWorkspace() {
             isStreaming: false,
             streamStage: "done",
             content:
-              msg.content || "_Streaming stopped before completion._",
+              msg.content || "Response stopped.",
           }));
         } else {
           const errorMessage =
@@ -414,13 +457,14 @@ export function AccountCopilotWorkspace() {
       } finally {
         if (streamAbortRef.current === abortController) {
           streamAbortRef.current = null;
+          setIsStreaming(false);
         }
-        setIsStreaming(false);
       }
     },
     [
       activeAccount,
       conversationId,
+      examples,
       isStreaming,
       loadAccountSummary,
       providerMode,
@@ -511,148 +555,100 @@ export function AccountCopilotWorkspace() {
     };
   }, [assistantMessages, selectedTraceMessageId]);
 
+  const inspector = traceOpen && (
+    <TraceInspector
+      key={selectedTraceInfo.message?.id}
+      message={selectedTraceInfo.message}
+      turnIndex={selectedTraceInfo.turnIndex}
+      onOpenCitation={setActiveCitation}
+      onClose={() => setTraceOpen(false)}
+    />
+  );
+
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
-      {/* Top Header */}
+    <div className="workspace">
       <HeaderBar
         health={health}
-        healthLoading={healthLoading}
-        backendError={backendError}
-        onRetryConnection={() => void bootstrapBackend()}
-        accounts={accounts}
         activeAccount={activeAccount}
-        onSelectAccount={handleSelectAccount}
         providerMode={providerMode}
         onChangeProviderMode={setProviderMode}
-        sidebarOpen={sidebarOpenMobile}
-        onToggleSidebar={() => setSidebarOpenMobile((prev) => !prev)}
+        onOpenAccount={() => setAccountPanel("details")}
         traceOpen={traceOpen}
-        onToggleTrace={() => setTraceOpen((prev) => !prev)}
+        onToggleTrace={() => setTraceOpen(prev => !prev)}
         isStreaming={isStreaming}
+        chatting={messages.length > 0}
+        onClearChat={handleClearChat}
       />
-
-      {/* Cold-start / Offline Banner */}
-      {backendError ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-            <span>
-              <strong>Backend API unreachable or waking up</strong> ({API_BASE_URL}
-              ): {backendError}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => void bootstrapBackend()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 shadow-2xs transition-colors hover:bg-amber-100/60"
-          >
-            <RefreshCw
-              className={`h-3 w-3 ${healthLoading ? "animate-spin" : ""}`}
-            />
-            Retry Connection
+      {backendError && (
+        <div role="alert" className="flex flex-wrap items-center justify-center gap-2 bg-amber-50 p-3 text-sm text-amber-900">
+          <AlertTriangle size={16} /> Can’t connect to the demo server.
+          <button className="text-button" onClick={bootstrapBackend}>
+            <RefreshCw size={14} /> Try again
           </button>
         </div>
-      ) : null}
+      )}
+      <div className="flex min-h-0 flex-1">
+        <ChatPane
+          key={conversationId}
+          activeAccount={activeAccount}
+          messages={messages}
+          isStreaming={isStreaming}
+          loading={healthLoading}
+          recorded={!!activeAccount && !activeAccount.session_token}
+          liveModel={health && health.llm_provider !== "mock" && providerMode === "auto" ? health.llm_model : null}
+          onSwitchAccount={() => setAccountPanel("switch")}
+          onOpenAccount={section => setAccountPanel(section ?? "details")}
+          onSelectTraceMessage={id => {
+            setSelectedTraceMessageId(id);
+            setTraceOpen(true);
+          }}
+          onSendMessage={handleSendMessage}
+          onStopStreaming={handleStopStreaming}
+          onDecideAction={handleDecideAction}
+          onOpenCitation={setActiveCitation}
+        />
+        {inspector && (dockTrace
+          ? <div className="w-[400px] shrink-0">{inspector}</div>
+          : <Dialog drawer title="Trace inspector" onClose={() => setTraceOpen(false)}>{inspector}</Dialog>
+        )}
+      </div>
 
-      {/* Main 3-Pane Workspace */}
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* Left Sidebar — Desktop */}
-        <div className="hidden w-80 shrink-0 lg:block">
+      {accountPanel && accountPanel !== "switch" && activeAccount && (
+        <Dialog drawer title="Account details" onClose={() => setAccountPanel(null)}>
           <AccountSidebar
+            initialSection={accountPanel === "details" ? undefined : accountPanel}
             summary={summary}
             loading={summaryLoading}
             error={summaryError}
             lastSyncedAt={lastSyncedAt}
-            onRefresh={() => {
-              if (activeAccount) {
-                void loadAccountSummary(activeAccount.session_token);
-              } else {
-                void bootstrapBackend();
-              }
-            }}
+            onRefresh={activeAccount.session_token ? () => loadAccountSummary(activeAccount.session_token) : undefined}
+            onClose={() => setAccountPanel(null)}
+            onSwitch={() => setAccountPanel("switch")}
           />
-        </div>
-
-        {/* Left Sidebar — Mobile Drawer */}
-        {sidebarOpenMobile ? (
-          <div className="fixed inset-0 z-40 flex lg:hidden">
-            <div
-              className="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px]"
-              onClick={() => setSidebarOpenMobile(false)}
-            />
-            <div className="relative z-10 h-full w-80 max-w-[85vw] shadow-2xl">
-              <AccountSidebar
-                summary={summary}
-                loading={summaryLoading}
-                error={summaryError}
-                lastSyncedAt={lastSyncedAt}
-                onRefresh={() => {
-                  if (activeAccount) {
-                    void loadAccountSummary(activeAccount.session_token);
-                  }
-                }}
-                onCloseMobile={() => setSidebarOpenMobile(false)}
-              />
-            </div>
+        </Dialog>
+      )}
+      {accountPanel === "switch" && (
+        <Dialog title="Switch demo account" onClose={() => setAccountPanel(null)}>
+          <div className="overflow-y-auto p-5">
+            <p className="mb-4 text-sm text-slate-600">Switching clears this chat and loads the selected company’s records.</p>
+            {accounts.map(account => (
+              <button key={account.user_id} className="account-option"
+                aria-pressed={activeAccount?.user_id === account.user_id}
+                onClick={() => {
+                  if (activeAccount?.user_id !== account.user_id) handleSelectAccount(account);
+                  setAccountPanel(null);
+                }}>
+                <span>
+                  <strong>{account.org_name}</strong> · {account.plan_tier}
+                  <span className="mt-1 block text-slate-600">{account.user_name} · <span className="capitalize">{account.role}</span></span>
+                </span>
+                {activeAccount?.user_id === account.user_id && <Check size={18} />}
+              </button>
+            ))}
           </div>
-        ) : null}
-
-        {/* Center Pane — AccountCopilot Chat */}
-        <ChatPane
-          activeAccount={activeAccount}
-          messages={messages}
-          isStreaming={isStreaming}
-          backendOffline={Boolean(backendError)}
-          selectedTraceMessageId={selectedTraceInfo.message?.id ?? null}
-          onSelectTraceMessage={(id) => {
-            setSelectedTraceMessageId(id);
-            if (!traceOpen) setTraceOpen(true);
-          }}
-          onSendMessage={(text) => void handleSendMessage(text)}
-          onStopStreaming={handleStopStreaming}
-          onClearChat={handleClearChat}
-          onDecideAction={(actionId, decision) =>
-            void handleDecideAction(actionId, decision)
-          }
-          onOpenCitation={setActiveCitation}
-        />
-
-        {/* Right Drawer — Trace Inspector (Desktop Docked) */}
-        {traceOpen ? (
-          <div className="hidden w-[380px] shrink-0 xl:block xl:w-[420px]">
-            <TraceInspector
-              message={selectedTraceInfo.message}
-              turnIndex={selectedTraceInfo.turnIndex}
-              onOpenCitation={setActiveCitation}
-              onClose={() => setTraceOpen(false)}
-            />
-          </div>
-        ) : null}
-
-        {/* Right Drawer — Trace Inspector (Tablet/Mobile Overlay when toggled open) */}
-        {traceOpen ? (
-          <div className="fixed inset-0 z-40 flex justify-end xl:hidden">
-            <div
-              className="fixed inset-0 bg-slate-950/40 backdrop-blur-[1px]"
-              onClick={() => setTraceOpen(false)}
-            />
-            <div className="relative z-10 h-full w-[380px] max-w-[92vw] shadow-2xl">
-              <TraceInspector
-                message={selectedTraceInfo.message}
-                turnIndex={selectedTraceInfo.turnIndex}
-                onOpenCitation={setActiveCitation}
-                onClose={() => setTraceOpen(false)}
-              />
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      {/* Citation Source Inspection Modal */}
-      <CitationModal
-        citation={activeCitation}
-        onClose={() => setActiveCitation(null)}
-      />
+        </Dialog>
+      )}
+      <CitationModal citation={activeCitation} onClose={() => setActiveCitation(null)} />
     </div>
   );
 }

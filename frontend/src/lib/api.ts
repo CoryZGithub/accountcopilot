@@ -3,6 +3,7 @@ import type {
   ChatStreamRequest,
   CitationsEvent,
   ConfirmActionResponse,
+  DemoAccount,
   DemoAccountsResponse,
   DoneEvent,
   GuardrailPostEvent,
@@ -16,8 +17,19 @@ import type {
 } from "./types";
 
 export const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
+  process.env.NEXT_PUBLIC_API_BASE_URL || (process.env.NEXT_PUBLIC_BASE_PATH ? "" : "http://localhost:8000")
 ).replace(/\/+$/, "");
+
+export interface ExampleAccount {
+  account: Omit<DemoAccount, "session_token">;
+  summary: AccountSummaryResponse;
+  turns: Record<string, string>;
+}
+
+export async function fetchExamples(): Promise<ExampleAccount[]> {
+  const response = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH}/examples.json`);
+  return parseJsonResponse<ExampleAccount[]>(response);
+}
 
 export class ApiError extends Error {
   status: number;
@@ -174,8 +186,14 @@ export async function streamChat(
   sessionToken: string,
   payload: ChatStreamRequest,
   handlers: StreamEventHandlers,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  recording?: string
 ): Promise<void> {
+  if (!sessionToken) {
+    if (!recording) throw new Error("Choose a recorded example to continue.");
+    for (const frame of recording.split("\n\n")) dispatchSseFrame(frame, handlers);
+    return;
+  }
   const res = await fetch(`${API_BASE_URL}/api/chat/stream`, {
     method: "POST",
     headers: {

@@ -40,7 +40,7 @@ class HistoryItem(BaseModel):
 class ChatStreamRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
     conversation_id: str | None = None
-    history: list[HistoryItem] = Field(default_factory=list)
+    history: list[HistoryItem] = Field(default_factory=list, max_length=12)
     provider_override: Literal["mock", "live"] | None = None
 
 
@@ -181,6 +181,10 @@ async def list_kb_docs(
 @router.get("/api/traces/recent", tags=["traces"])
 async def list_recent_traces(
     repo: AccountRepository = Depends(get_account_repo),
+    settings: Settings = Depends(get_app_settings),
 ) -> dict[str, Any]:
     """Return recent persisted turn traces strictly scoped to the authenticated tenant."""
+    # Public demo visitors share seeded identities. Only expose their current SSE stream.
+    if settings.app_env == "production":
+        raise HTTPException(status_code=404, detail="Trace history is disabled.")
     return {"traces": repo.list_recent_traces(limit=20)}

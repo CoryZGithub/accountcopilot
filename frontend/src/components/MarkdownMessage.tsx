@@ -131,7 +131,7 @@ function renderInline(
             }
           }}
           title="Click to inspect Knowledge Base source"
-          className={`mx-0.5 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 align-baseline text-[11px] font-medium transition-colors ${
+          className={`source mx-0.5 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 align-baseline text-[11px] font-medium transition-colors ${
             isVerified
               ? "border-indigo-200 bg-indigo-50/90 text-indigo-700 hover:border-indigo-300 hover:bg-indigo-100"
               : "border-amber-200 bg-amber-50/90 text-amber-800 hover:border-amber-300 hover:bg-amber-100"
@@ -144,7 +144,7 @@ function renderInline(
           ) : (
             <BookOpen className="h-3 w-3 shrink-0" />
           )}
-          <span className="max-w-[260px] truncate">
+          <span className="min-w-0 truncate">
             {token.slice(1, -1)}
           </span>
         </button>
@@ -238,17 +238,35 @@ export function MarkdownMessage({
       continue;
     }
 
+    // Markdown tables in the help docs
+    if (line.startsWith("|") && /^\|[ :|\-]+\|$/.test(lines[i + 1] || "")) {
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].startsWith("|")) {
+        rows.push(lines[i++].trim().slice(1, -1).split("|").map(cell => cell.trim()));
+      }
+      const [headers, , ...body] = rows;
+      blocks.push(
+        <div className="overflow-x-auto" key={blockKey++}>
+          <table className="w-full border-collapse text-left text-sm">
+            <thead><tr>{headers.map((heading, idx) => <th key={idx}>{heading}</th>)}</tr></thead>
+            <tbody>
+              {body.map((row, idx) => (
+                <tr key={idx}>{row.map((cell, col) =>
+                  <td key={col}>{renderInline(cell, citations, retrievedChunks, onSelectCitation)}</td>
+                )}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      continue;
+    }
+
     // Headings
     const headingMatch = line.match(/^(#{1,3})\s+(.+)$/);
     if (headingMatch) {
-      const level = headingMatch[1].length;
       const text = headingMatch[2];
-      const cls =
-        level === 1
-          ? "mt-3 mb-1.5 text-sm font-bold text-slate-900"
-          : level === 2
-            ? "mt-3 mb-1 text-[13px] font-semibold text-slate-900"
-            : "mt-2.5 mb-1 text-xs font-semibold text-slate-800 uppercase tracking-wide";
+      const cls = "mt-4 mb-2 font-bold text-slate-900";
       blocks.push(
         <div key={`block-${blockKey++}`} className={cls}>
           {renderInline(text, citations, retrievedChunks, onSelectCitation)}
@@ -290,7 +308,7 @@ export function MarkdownMessage({
       blocks.push(
         <ul
           key={`block-${blockKey++}`}
-          className="my-2 list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-slate-700"
+          className="my-2 list-disc space-y-1 pl-5 leading-relaxed"
         >
           {items.map((item, idx) => (
             <li key={idx}>
@@ -312,7 +330,7 @@ export function MarkdownMessage({
       blocks.push(
         <ol
           key={`block-${blockKey++}`}
-          className="my-2 list-decimal space-y-1 pl-5 text-[13px] leading-relaxed text-slate-700"
+          className="my-2 list-decimal space-y-1 pl-5 leading-relaxed"
         >
           {items.map((item, idx) => (
             <li key={idx}>
@@ -343,7 +361,7 @@ export function MarkdownMessage({
     blocks.push(
       <p
         key={`block-${blockKey++}`}
-        className="my-1.5 text-[13px] leading-relaxed text-slate-800 first:mt-0 last:mb-0"
+        className="my-1.5 leading-relaxed first:mt-0 last:mb-0"
       >
         {renderInline(
           paraLines.join(" "),
@@ -355,5 +373,5 @@ export function MarkdownMessage({
     );
   }
 
-  return <div className="space-y-1">{blocks}</div>;
+  return <div className="prose">{blocks}</div>;
 }

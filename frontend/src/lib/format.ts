@@ -20,7 +20,8 @@ export function formatCompactNumber(value: number): string {
 
 export function formatShortDate(iso: string | null | undefined): string {
   if (!iso) return "Never";
-  const parsed = new Date(iso);
+  // Date-only billing fields represent calendar days in every time zone.
+  const parsed = new Date(/^\d{4}-\d\d-\d\d$/.test(iso) ? iso + "T00:00:00" : iso);
   if (Number.isNaN(parsed.getTime())) return iso;
   return new Intl.DateTimeFormat("en-US", {
     month: "short",

@@ -6,6 +6,7 @@ import json
 import re
 import uuid
 from dataclasses import dataclass, field
+from itertools import groupby
 from typing import Any
 
 import httpx
@@ -13,6 +14,7 @@ import httpx
 from app.core.config import Settings
 from app.core.security import TenantContext
 from app.rag.retriever import RetrievalResult
+from app.services.navigation import account_section
 from app.tools.account_tools import get_openai_tool_definitions
 
 SYSTEM_PROMPT = """You are AccountCopilot, the official AI support assistant for NimbusCloud (a B2B Cloud & Developer API Platform).
@@ -25,6 +27,7 @@ Rules you MUST obey:
 4. Abstention & Escalation: If the retrieved Knowledge Base chunks do not contain enough evidence to answer a product/policy question and no account tool answers it, clearly say you do not have verified documentation for that topic and offer to open a support ticket.
 5. Sensitive Actions: When calling `revoke_api_key` or `toggle_webhook`, inform the user that a confirmation card has been generated for their explicit approval (never claim the action already executed before confirmation).
 6. Tone: Concise, accurate, structured Markdown with concrete numbers from tool outputs.
+7. For questions about where to find something, give the steps from the Account guide first and cite it. Do not dump records or start an action in response to a request for directions. Never present a masked prefix or key ID as a usable API key.
 """
 
 
@@ -46,6 +49,8 @@ class LLMResponse:
     completion_tokens: int = 0
     estimated_cost_usd: float = 0.0
     abstained: bool = False
+    # Provider-only replay data for multi-step calls. Never include in browser traces.
+    assistant_blocks: list[dict[str, Any]] | None = None
 
 
 def _estimate_openai_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
@@ -73,6 +78,8 @@ class MockProvider:
 
     provider_name = "mock"
     model_name = "mock-deterministic-v1"
+    # Mentions of automatic pauses in help questions are not requests to change a webhook.
+    webhook_action = re.compile(r"\b(resume|unpause|re-enable|enable|(?<!auto[- ])pause)\b")
 
     async def complete(
         self,
@@ -85,6 +92,21 @@ class MockProvider:
     ) -> LLMResponse:
         lower = user_message.lower()
         called_tools = {item["tool_name"] for item in tool_history}
+
+        section = account_section(user_message, history)
+        if section and not tool_history:
+            guide = next((
+                item.chunk for item in retrieval.chunks
+                if item.chunk.doc_id == "account-guide" and item.chunk.section == section
+            ), None)
+            if guide and retrieval.sufficient_evidence:
+                initials = "".join(part[0] for part in ctx.user_name.split())
+                steps = guide.content.replace("your initials", f"your initials (**{initials}**)", 1)
+                return LLMResponse(content=f"{steps} {guide.citation}")
+            return LLMResponse(
+                content="I couldn’t verify the steps for that account section. Would you like to open a support ticket?",
+                abstained=True,
+            )
 
         # Step 1: Decide which account tools to invoke if not yet called
         if not tool_history:
@@ -202,7 +224,7 @@ class MockProvider:
             return calls
 
         # Pause or resume webhook
-        if any(w in lower for w in ("resume", "unpause", "re-enable", "enable", "pause")) and "webhook" in lower:
+        if self.webhook_action.search(lower) and "webhook" in lower:
             wh_match = re.search(r"\bwh_[a-z0-9_]+\b", lower)
             target_status = "paused" if "pause" in lower and "unpause" not in lower and "resume" not in lower else "active"
             if wh_match:
@@ -316,7 +338,7 @@ class MockProvider:
                     ]
 
         if "list_webhooks" in called_tools and "toggle_webhook" not in called_tools:
-            if any(w in lower for w in ("resume", "unpause", "re-enable", "pause")):
+            if self.webhook_action.search(lower):
                 wh_payload = next(
                     (t["payload"] for t in tool_history if t["tool_name"] == "list_webhooks"),
                     {},
@@ -368,14 +390,10 @@ class MockProvider:
                 continue
 
             if status == "confirmation_required":
-                pa = payload.get("pending_action", {})
+                action = payload["pending_action"]
                 sections.append(
-                    f"### Confirmation Required\n"
-                    f"I have prepared the following action for **{ctx.org_name}**:\n\n"
-                    f"- **Action:** {pa.get('summary')}\n"
-                    f"- **Action ID:** `{pa.get('action_id')}`\n\n"
-                    "Please click **Approve Action** or **Cancel** in the confirmation card below. "
-                    "Nothing has been modified yet, and the decision will be recorded in your audit log."
+                    f"Please confirm the change to `{action['resource_id']}` for **{ctx.org_name}** below. "
+                    "Nothing changes until you approve."
                 )
                 continue
 
@@ -388,35 +406,43 @@ class MockProvider:
                     f"- **Billing Email:** {payload['billing_email']}"
                 )
             elif name == "get_usage_metrics":
-                overage_note = (
-                    f" — **{payload['overage_calls']:,} calls over quota** (estimated overage: **${payload['estimated_overage_usd']:.2f}**)"
-                    if payload["overage_calls"] > 0
-                    else " (within monthly quota)"
+                remaining = payload["api_calls_limit"] - payload["api_calls_used"]
+                balance = (
+                    f"That’s **{-remaining:,} calls over quota**, with an estimated "
+                    f"overage of **${payload['estimated_overage_usd']:.2f}**."
+                    if remaining < 0
+                    else f"You have **{remaining:,} calls left** this cycle."
                 )
                 sections.append(
-                    f"### Current API Usage & Quotas\n"
-                    f"- **API Requests:** {payload['api_calls_used']:,} / {payload['api_calls_limit']:,} ({payload['api_utilization_pct']}%){overage_note}\n"
-                    f"- **Rate Limit:** {payload['rate_limit_rpm']:,} requests/minute ({payload['plan_tier']} tier)\n"
-                    f"- **Storage:** {payload['storage_gb_used']} GB / {payload['storage_gb_limit']} GB"
+                    f"You’ve used **{payload['api_calls_used']:,}** of the {payload['api_calls_limit']:,} "
+                    f"monthly API calls on your {payload['plan_tier']} plan ({payload['api_utilization_pct']}%). "
+                    f"{balance}\n\n"
+                    f"- Rate limit: {payload['rate_limit_rpm']:,} requests per minute\n"
+                    f"- Storage: {payload['storage_gb_used']} GB of {payload['storage_gb_limit']} GB"
                 )
             elif name == "list_invoices":
                 invs = payload.get("invoices", [])
                 if not invs:
                     sections.append("No invoices were found matching that filter.")
+                elif any(word in lower for word in ("invoices", "list ", "history")):
+                    sections.append("### Recent invoices\n" + "\n".join(
+                        f"- **{inv['invoice_id']}** · ${inv['amount_usd']:,.2f} · "
+                        f"{inv['status'].replace('_', ' ')} (due {inv['due_at']})"
+                        for inv in invs
+                    ))
                 else:
-                    lines = ["### Recent Invoices"]
-                    for inv in invs[:4]:
-                        overage_str = (
-                            f" (Base ${inv['base_amount_usd']:.2f} + Overage ${inv['overage_amount_usd']:.2f} for {inv['overage_requests']:,} extra calls)"
-                            if inv["overage_amount_usd"] > 0
-                            else ""
-                        )
+                    inv = invs[0]
+                    lines = [f"Your latest invoice is **${inv['amount_usd']:,.2f}**."]
+                    if inv["overage_amount_usd"] > 0:
                         lines.append(
-                            f"- **{inv['invoice_id']}** ({inv['period']}): **${inv['amount_usd']:.2f}** — `{inv['status']}` (due {inv['due_at']}){overage_str}"
+                            f"That includes your **${inv['base_amount_usd']:,.2f}** subscription "
+                            f"and **${inv['overage_amount_usd']:,.2f}** for "
+                            f"{inv['overage_requests']:,} API calls above your plan’s allowance."
                         )
-                        if inv.get("notes"):
-                            lines.append(f"  - _{inv['notes']}_")
-                    sections.append("\n".join(lines))
+                    lines.append(
+                        f"\n\nInvoice `{inv['invoice_id']}` · {inv['status'].replace('_', ' ')} · due {inv['due_at']}"
+                    )
+                    sections.append(" ".join(lines))
             elif name == "get_invoice_detail":
                 inv = payload
                 sections.append(
@@ -428,15 +454,23 @@ class MockProvider:
                 )
             elif name == "list_api_keys":
                 keys = payload.get("api_keys", [])
-                lines = ["### API Keys (Masked Prefixes Only)"]
+                if not keys:
+                    sections.append(f"I didn’t find any matching API keys for **{ctx.org_name}**.")
+                    continue
+                count = len(keys)
+                label = "API key" if count == 1 else "API keys"
+                lines = [f"**{ctx.org_name}** has {count} {label}. Only masked prefixes are visible.\n"]
                 for key in keys:
                     lines.append(
-                        f"- **{key['name']}** (`{key['key_id']}`): prefix `{key['key_prefix']}`, scopes `{', '.join(key['scopes'])}`, status `{key['status']}`"
+                        f"- **{key['name']}** is {key['status']}. Its prefix is `{key['key_prefix']}` "
+                        f"and its ID is `{key['key_id']}`."
                     )
+                    if "scope" in lower or "permission" in lower:
+                        lines[-1] += f" Permissions: {', '.join(key['scopes'])}."
                 sections.append("\n".join(lines))
             elif name == "list_webhooks":
                 webhooks = payload.get("webhooks", [])
-                lines = ["### Configured Webhooks"]
+                lines = ["### Configured webhooks"]
                 for wh in webhooks:
                     lines.append(
                         f"- **{wh['webhook_id']}** (`{wh['url']}`): status `{wh['status']}`, consecutive failures: **{wh['failure_count']}**, last HTTP status: `{wh['last_status_code']}`"
@@ -444,7 +478,7 @@ class MockProvider:
                 sections.append("\n".join(lines))
             elif name == "list_support_tickets":
                 tickets = payload.get("tickets", [])
-                lines = ["### Support Tickets"]
+                lines = ["### Support tickets"]
                 for t in tickets:
                     lines.append(
                         f"- **{t['ticket_id']}** [{t['priority']} • `{t['status']}`]: {t['subject']} ({t['category']})"
@@ -452,27 +486,53 @@ class MockProvider:
                 sections.append("\n".join(lines))
             elif name == "create_support_ticket":
                 sections.append(
-                    f"### Support Ticket Created\n"
+                    f"### Support ticket created\n"
                     f"- **Ticket ID:** `{payload['ticket_id']}`\n"
                     f"- **Subject:** {payload['subject']}\n"
                     f"- **Category / Priority:** `{payload['category']}` / **{payload['priority']}** (`{payload['status']}`)\n\n"
-                    "Our support engineering team has received your escalation."
+                    "This ticket is saved in the demo account."
                 )
 
         # 2. Grounded KB synthesis with verified inline citations
         if retrieval.sufficient_evidence and retrieval.chunks:
-            top_chunks = retrieval.chunks[:2]
-            kb_bullets: list[str] = []
-            for rc in top_chunks:
-                # Extract first 2 clear sentences from chunk content
-                sentences = re.split(r"(?<=[.!?])\s+", rc.chunk.content.strip())
-                summary = " ".join(sentences[:2]).strip()
-                kb_bullets.append(f"- {summary} {rc.chunk.citation}")
-
             if sections:
-                sections.append("### Relevant Policy & Documentation\n" + "\n".join(kb_bullets))
+                # Link only a policy that explains the account result. Generic search hits
+                # remain available in the trace without obscuring the customer's answer.
+                policies = []
+                for entry in tool_history:
+                    payload = entry["payload"]
+                    if entry["tool_name"] == "get_usage_metrics" and entry["status"] == "ok":
+                        policies.append("Monthly API Quotas")
+                    if payload.get("overage_calls") or any(
+                        inv.get("overage_amount_usd") for inv in payload.get("invoices", [])
+                    ):
+                        policies.insert(0, "Overage Billing Rates")
+                sources = {rc.chunk.section: rc.chunk for rc in retrieval.chunks}
+                source = next((sources[p] for p in policies if p in sources), None)
+                if source:
+                    sections.append(f"Related guide: {source.citation}")
             else:
-                sections.append("### From the NimbusCloud Knowledge Base\n" + "\n".join(kb_bullets))
+                chunks = retrieval.chunks
+                if "webhook" in lower and re.search(r"\bretr(?:y|ies)\b", lower):
+                    chunks = sorted(chunks, key=lambda rc: rc.chunk.section != "Retry Schedule & Exponential Backoff")
+                for rc in chunks[:2]:
+                    chunk = rc.chunk
+                    if chunk.section == "Retry Schedule & Exponential Backoff" and "retr" in lower:
+                        # Read the schedule from the same article the visitor can inspect.
+                        delays = re.findall(r"^\| Retry \d+[^|]*\| ([^|]+) \|", chunk.content, re.MULTILINE)
+                        if delays:
+                            sections.append(
+                                f"After a failed webhook delivery, NimbusCloud retries **{len(delays)} times**. "
+                                "The delays after successive failures are about "
+                                + ", ".join(delays) + f". {chunk.citation}"
+                            )
+                            if "auto-pause" in lower or "circuit breaker" in lower:
+                                continue
+                            break
+                    sentences = re.split(r"(?<=[.!?])\s+(?!\d+\.\s)", chunk.content.strip())
+                    summary = " ".join(sentences[:2]).strip()
+                    summary = re.sub(r"\s+\d+\.$", "", summary)
+                    sections.append(f"{summary} {chunk.citation}")
 
         # 3. Abstention gate if neither account tools nor KB had sufficient evidence
         if not sections:
@@ -617,7 +677,7 @@ class AnthropicProvider:
 
     provider_name = "anthropic"
 
-    def __init__(self, api_key: str, model: str = "claude-sonnet-4-20250514") -> None:
+    def __init__(self, api_key: str, model: str = "claude-haiku-5-5") -> None:
         self.api_key = api_key
         self.model_name = model
 
@@ -643,28 +703,19 @@ class AnthropicProvider:
         ]
         messages.append({"role": "user", "content": user_message})
 
-        if tool_history:
-            assistant_blocks = []
-            tool_result_blocks = []
-            for idx, entry in enumerate(tool_history):
-                cid = entry.get("call_id") or f"toolu_{idx}"
-                assistant_blocks.append(
-                    {
-                        "type": "tool_use",
-                        "id": cid,
-                        "name": entry["tool_name"],
-                        "input": entry.get("args", {}),
-                    }
-                )
-                tool_result_blocks.append(
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": cid,
-                        "content": json.dumps(entry.get("payload", {})),
-                    }
-                )
-            messages.append({"role": "assistant", "content": assistant_blocks})
-            messages.append({"role": "user", "content": tool_result_blocks})
+        # Keep signed blocks with the exact assistant turn that requested each batch.
+        for _, entries in groupby(tool_history, key=lambda entry: entry["step"]):
+            batch = list(entries)
+            messages.append({"role": "assistant", "content": batch[0]["assistant_blocks"]})
+            messages.append({"role": "user", "content": [
+                {
+                    "type": "tool_result",
+                    "tool_use_id": entry["call_id"],
+                    "content": json.dumps(entry["payload"]),
+                    "is_error": entry["status"] == "error",
+                }
+                for entry in batch
+            ]})
 
         tools = [
             {
@@ -675,6 +726,7 @@ class AnthropicProvider:
             for d in get_openai_tool_definitions()
         ]
 
+        haiku = self.model_name == "claude-haiku-5-5"
         async with httpx.AsyncClient(timeout=35.0) as client:
             resp = await client.post(
                 "https://api.anthropic.com/v1/messages",
@@ -685,8 +737,8 @@ class AnthropicProvider:
                 },
                 json={
                     "model": self.model_name,
-                    "max_tokens": 1024,
-                    "temperature": 0.1,
+                    "max_tokens": 2048 if haiku else 1024,
+                    **({"output_config": {"effort": "low"}} if haiku else {"temperature": 0.1}),
                     "system": system_text,
                     "messages": messages,
                     "tools": tools,
@@ -713,6 +765,16 @@ class AnthropicProvider:
         prompt_tokens = int(usage.get("input_tokens", 0))
         completion_tokens = int(usage.get("output_tokens", 0))
         content = "\n".join(text_parts).strip()
+        if data.get("stop_reason") in {"refusal", "max_tokens"}:
+            parsed_calls = []
+            content = (
+                "I can’t help with that request. I can help with NimbusCloud account questions."
+                if data["stop_reason"] == "refusal"
+                else "I couldn’t finish that response. Try asking about one account item at a time."
+            )
+        input_rate, output_rate = (3.0, 15.0)
+        if haiku:
+            input_rate, output_rate = (0.10, 0.50) if prompt_tokens <= 100_000 else (0.50, 2.50)
         abstained = (
             not parsed_calls
             and not tool_history
@@ -726,8 +788,9 @@ class AnthropicProvider:
             model=self.model_name,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
-            estimated_cost_usd=round((prompt_tokens * 3.0 + completion_tokens * 15.0) / 1_000_000, 6),
-            abstained=abstained,
+            estimated_cost_usd=round((prompt_tokens * input_rate + completion_tokens * output_rate) / 1_000_000, 7),
+            abstained=abstained or data.get("stop_reason") in {"refusal", "max_tokens"},
+            assistant_blocks=data["content"] if parsed_calls else None,
         )
 
 

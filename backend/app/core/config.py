@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     # Guardrails & cost protection
     rate_limit_per_ip_per_hour: int = 30
     daily_live_request_cap: int = 200
+    haiku_monthly_budget_usd: float | None = None
     max_tool_steps: int = 4
 
     # Hybrid RAG tuning

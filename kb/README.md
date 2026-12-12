@@ -23,6 +23,7 @@ updated_at: "2026-12-11"
 
 | File | `doc_id` | Title | Category | Sections |
 | --- | --- | --- | --- | --- |
+| [Account guide](./account-guide.md) | account-guide | Account guide | account | API keys, invoices, webhooks and support tickets |
 | [`plans-and-pricing.md`](./plans-and-pricing.md) | `plans-and-pricing` | Plans & Pricing | `billing` | Plan Tiers Overview; Seat Management & Roles; Upgrading and Downgrading; Enterprise Custom Contracts |
 | [`billing-and-invoices.md`](./billing-and-invoices.md) | `billing-and-invoices` | Billing & Invoices | `billing` | Billing Cycle & Renewal; Proration Rules; Failed Payments & Grace Period; Refunds & Dispute Policy; Invoices, Receipts & Tax IDs |
 | [`api-usage-and-quotas.md`](./api-usage-and-quotas.md) | `api-usage-and-quotas` | API Usage & Quotas | `usage` | Monthly API Quotas; Overage Billing Rates; Rate Limits & Burst Windows; Requesting a Quota Increase |

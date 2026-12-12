@@ -47,7 +47,7 @@ function ToolCallItem({ tool }: { tool: TraceToolExecution }) {
       case "error":
         return "bg-rose-50 text-rose-700 border-rose-200";
       default:
-        return "bg-indigo-50 text-indigo-700 border-indigo-200";
+        return "bg-blue-50 text-blue-700 border-blue-200";
     }
   })();
 
@@ -72,7 +72,7 @@ function ToolCallItem({ tool }: { tool: TraceToolExecution }) {
                 {tool.tool_name}
               </code>
               <span
-                className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${statusPill}`}
+                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${statusPill}`}
               >
                 {tool.status === "running"
                   ? "running"
@@ -96,7 +96,7 @@ function ToolCallItem({ tool }: { tool: TraceToolExecution }) {
 
         <span className="shrink-0 font-mono text-[10px] text-slate-500">
           {tool.status === "running" ? (
-            <Loader2 className="h-3 w-3 animate-spin text-indigo-600" />
+            <Loader2 className="h-3 w-3 animate-spin text-blue-600" />
           ) : (
             formatLatencyMs(tool.latency_ms)
           )}
@@ -104,7 +104,7 @@ function ToolCallItem({ tool }: { tool: TraceToolExecution }) {
       </button>
 
       {expanded ? (
-        <div className="space-y-2 border-t border-slate-100 bg-slate-50/70 p-3 text-[11px]">
+        <div className="space-y-2 border-t border-slate-100 bg-slate-50/70 p-3 text-xs">
           <div>
             <div className="text-[10px] font-semibold tracking-wide text-slate-500 uppercase">
               Sanitized Arguments
@@ -162,11 +162,11 @@ function RetrievedChunkCard({
               <span className="truncate text-xs font-semibold text-slate-900">
                 {chunk.doc_title}
               </span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium text-slate-600">
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
                 {chunk.category}
               </span>
             </div>
-            <div className="mt-0.5 truncate text-[11px] text-slate-600">
+            <div className="mt-0.5 truncate text-xs text-slate-600">
               § {chunk.section}
             </div>
           </div>
@@ -175,7 +175,7 @@ function RetrievedChunkCard({
             type="button"
             onClick={onInspect}
             title="Open full KB source"
-            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-medium text-slate-600 transition-colors hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-medium text-slate-600 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
           >
             <ExternalLink className="h-2.5 w-2.5" />
             Source
@@ -209,14 +209,14 @@ function RetrievedChunkCard({
             </span>
           </div>
           <div className="grid grid-cols-[44px_1fr_42px] items-center gap-2 text-[10px]">
-            <span className="font-semibold text-indigo-700">RRF</span>
-            <div className="h-1.5 overflow-hidden rounded-full bg-indigo-100/70">
+            <span className="font-semibold text-blue-700">RRF</span>
+            <div className="h-1.5 overflow-hidden rounded-full bg-blue-100/70">
               <div
-                className="h-full rounded-full bg-indigo-600"
+                className="h-full rounded-full bg-blue-600"
                 style={{ width: `${rrfPct}%` }}
               />
             </div>
-            <span className="text-right font-mono font-semibold text-indigo-900">
+            <span className="text-right font-mono font-semibold text-blue-900">
               {formatScore(chunk.rrf_score)}
             </span>
           </div>
@@ -225,7 +225,7 @@ function RetrievedChunkCard({
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 transition-colors hover:text-slate-900"
+          className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
         >
           {expanded ? (
             <ChevronDown className="h-3 w-3" />
@@ -236,7 +236,7 @@ function RetrievedChunkCard({
         </button>
 
         {expanded ? (
-          <p className="mt-2 rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-700">
+          <p className="mt-2 rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-xs leading-relaxed text-slate-700">
             {chunk.snippet}
           </p>
         ) : null}
@@ -295,7 +295,7 @@ export function TraceInspector({
     return {
       status: "PASS",
       tone: "emerald",
-      headline: "Pre-Flight & Post-Flight Guardrails Passed",
+      headline: "Request checks passed",
       reason: pre?.reason || "Request verified within tenant and policy scope.",
       category: pre?.category ?? "in_scope",
       latencyMs: pre?.latency_ms ?? 0,
@@ -308,7 +308,7 @@ export function TraceInspector({
   const maxRrf = chunks.reduce((m, c) => Math.max(m, c.rrf_score), 0) || 1;
 
   return (
-    <aside className="flex h-full w-full flex-col border-l border-slate-200 bg-slate-50/70">
+    <aside className="flex h-full w-full flex-col border-l border-slate-200 bg-slate-50">
       {/* Drawer Header */}
       <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
         <div className="flex items-center gap-2">
@@ -317,20 +317,20 @@ export function TraceInspector({
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <h2 className="text-xs font-semibold tracking-wide text-slate-900 uppercase">
-                Live Trace Inspector
+              <h2 className="text-base font-bold text-slate-900">
+                Trace inspector
               </h2>
               {message?.isStreaming ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-700 ring-1 ring-indigo-200">
-                  <span className="h-1.5 w-1.5 rounded-full bg-indigo-600 animate-pulse" />
+                <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 ring-1 ring-blue-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-blue-600 animate-pulse" />
                   LIVE
                 </span>
               ) : null}
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               {message
-                ? `Inspecting assistant turn #${turnIndex}`
-                : "Send a prompt to inspect execution"}
+                ? `Answer ${turnIndex}`
+                : "Behind each answer"}
             </p>
           </div>
         </div>
@@ -347,17 +347,16 @@ export function TraceInspector({
       </div>
 
       {/* Scrollable Trace Body */}
-      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+      <div className="flex-1 space-y-4 overflow-y-auto p-4 [overflow-wrap:anywhere]">
         {!message || !trace ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 p-6 text-center">
             <Layers className="mx-auto h-7 w-7 text-slate-300" />
             <h3 className="mt-2.5 text-xs font-semibold text-slate-700">
-              No trace selected yet
+              Ask a question to start
             </h3>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              Try one of the 1-click showcase prompts to observe pre-flight
-              guardrails, BM25 + dense RRF retrieval scores, server-scoped tool
-              calls, and token telemetry in real time.
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              Follow the assistant as it checks permissions, looks up account data
+              and searches the help docs. You’ll also see timing and model details here.
             </p>
           </div>
         ) : (
@@ -365,7 +364,7 @@ export function TraceInspector({
             {/* 1. Guardrail Status Banner */}
             <section className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
                   Guardrails &amp; Grounding
                 </h3>
                 {pre ? (
@@ -386,8 +385,8 @@ export function TraceInspector({
                         : "border-rose-200 bg-rose-50/80"
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex min-w-40 flex-1 items-start gap-2">
                       {guardrailBanner.tone === "emerald" ? (
                         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                       ) : (
@@ -403,13 +402,13 @@ export function TraceInspector({
                         <div className="text-xs font-semibold text-slate-900">
                           {guardrailBanner.headline}
                         </div>
-                        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-700">
+                        <p className="mt-0.5 text-xs leading-relaxed text-slate-700">
                           {guardrailBanner.reason}
                         </p>
                       </div>
                     </div>
                     <span
-                      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
                         guardrailBanner.tone === "emerald"
                           ? "bg-emerald-100 text-emerald-800"
                           : guardrailBanner.tone === "amber"
@@ -458,7 +457,7 @@ export function TraceInspector({
                 </div>
               ) : (
                 <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-500">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
                   Running guardrail evaluation…
                 </div>
               )}
@@ -466,7 +465,7 @@ export function TraceInspector({
 
             {/* 2. Telemetry Strip */}
             <section className="space-y-2">
-              <h3 className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+              <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
                 Execution Telemetry
               </h3>
               <div className="rounded-xl border border-slate-200 bg-white p-3">
@@ -529,14 +528,14 @@ export function TraceInspector({
             {/* 3. Account Tool Calls */}
             <section className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-slate-500 uppercase">
                   <Wrench className="h-3 w-3" />
                   Account Tool Calls ({toolCalls.length})
                 </h3>
               </div>
 
               {toolCalls.length === 0 ? (
-                <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-[11px] text-slate-500">
+                <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs text-slate-500">
                   No account tools invoked for this turn.
                 </div>
               ) : (
@@ -551,7 +550,7 @@ export function TraceInspector({
             {/* 4. Hybrid RAG Retrieval */}
             <section className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-slate-500 uppercase">
                   <BookOpen className="h-3 w-3" />
                   Hybrid RAG Retrieval ({chunks.length})
                 </h3>
@@ -563,12 +562,12 @@ export function TraceInspector({
               </div>
 
               {!retrieval ? (
-                <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-[11px] text-slate-500">
+                <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs text-slate-500">
                   No knowledge base retrieval performed for this turn.
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[11px]">
+                  <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 font-medium text-slate-600">
                         <Search className="h-3 w-3 text-slate-400" />
@@ -586,13 +585,13 @@ export function TraceInspector({
                           : "Low Evidence"}
                       </span>
                     </div>
-                    <p className="mt-1 font-mono text-[11px] text-slate-800">
+                    <p className="mt-1 font-mono text-xs text-slate-800">
                       {retrieval.query}
                     </p>
                   </div>
 
                   {chunks.length === 0 ? (
-                    <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-[11px] text-slate-500">
+                    <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs text-slate-500">
                       No matching KB chunks exceeded the relevance threshold.
                     </div>
                   ) : (

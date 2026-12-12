@@ -5,6 +5,51 @@ from __future__ import annotations
 import time
 from collections import defaultdict, deque
 from datetime import UTC, datetime
+from math import ceil
+
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.db.models import HaikuSpend
+
+
+class HaikuBudget:
+    """Reserve before each API request, including follow-ups after tool calls."""
+
+    # Covers a standard 100k input request plus the connector's 2048-token output limit.
+    reserve_micro_usd = 12_000
+
+    def __init__(self, sessions: sessionmaker[Session], limit_usd: float) -> None:
+        self.sessions = sessions
+        self.limit = int(limit_usd * 1_000_000)
+
+    def reserve(self) -> str | None:
+        month = datetime.now(UTC).strftime("%Y-%m")
+        with self.sessions() as session:
+            if session.get(HaikuSpend, month) is None:
+                session.add(HaikuSpend(month=month))
+                try:
+                    session.commit()
+                except IntegrityError:
+                    session.rollback()  # Another worker initialized the same month.
+            result = session.execute(
+                update(HaikuSpend)
+                .where(HaikuSpend.month == month, HaikuSpend.micro_usd <= self.limit - self.reserve_micro_usd)
+                .values(micro_usd=HaikuSpend.micro_usd + self.reserve_micro_usd)
+            )
+            session.commit()
+            return month if result.rowcount else None
+
+    def settle(self, month: str, cost_usd: float) -> None:
+        # Leave the reservation in place when a request fails without reporting usage.
+        adjustment = ceil(cost_usd * 1_000_000) - self.reserve_micro_usd
+        with self.sessions.begin() as session:
+            session.execute(
+                update(HaikuSpend)
+                .where(HaikuSpend.month == month)
+                .values(micro_usd=HaikuSpend.micro_usd + adjustment)
+            )
 
 
 class UsageBudgetGuard:

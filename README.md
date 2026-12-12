@@ -1,10 +1,14 @@
 <p align="left">
-  <img src="assets/icon.svg" width="56" height="56" alt="AccountCopilot logo">
+  <img src="frontend/src/app/icon.svg" width="56" height="56" alt="AccountCopilot logo">
 </p>
 
 # AccountCopilot
 
-**Production-grade AI Account & Knowledge-Base Support Assistant** for **NimbusCloud** (a sample B2B Cloud & Developer API Platform), featuring hybrid RAG with verifiable inline citations, server-enforced multi-tenant tool calling, confirmation-gated sensitive actions, defense-in-depth guardrails, a real-time Trace Inspector UI, and an automated evaluation suite.
+[**Try the demo**](https://coryzgithub.github.io/accountcopilot/) · Choose **Billing**, then **View trace** to inspect the invoice lookup and the source for the overage rate.
+
+AccountCopilot is a support assistant for NimbusCloud, a fictional cloud platform. Ask why a bill went up, check a usage limit, or open a cited help article. Each answer has a trace showing which account tools, documents, and permission checks the assistant used.
+
+![AccountCopilot showing the Meridian Analytics demo account and its suggested questions](assets/accountcopilot.webp)
 
 ---
 
@@ -14,7 +18,7 @@ Most demo chatbots wrap a single LLM call around an unverified vector store and 
 
 - **Authenticated Account Tool-Calling with Structural Tenant Isolation:** Pulls live account resources (plan tier & seats, invoices, API usage quotas & overages, API keys, webhooks, support tickets) via 10 typed Pydantic v2 tools where tenant scope (`TenantContext`) is derived from a server-signed session token — never exposed in tool schemas or trusted from the prompt.
 - **Human-in-the-Loop Confirmation & RBAC:** Read tools execute automatically; safe escalation (`create_support_ticket`) is audit-logged; sensitive mutations (`revoke_api_key`, `toggle_webhook`) enforce `admin` RBAC and render an inline **Approve / Cancel** confirmation card backed by `/api/actions/{action_id}/confirm` before mutating state.
-- **Hybrid RAG with Verifiable Citations:** Combines BM25 lexical search + dense vector cosine similarity fused via Reciprocal Rank Fusion (RRF) over an 8-article, 33-section Markdown Knowledge Base (`kb/`), rendering clickable inline citations (`[Doc Title §Section]`) and abstaining honestly when evidence is insufficient.
+- **Hybrid RAG with Verifiable Citations:** Combines BM25 lexical search + dense vector cosine similarity fused via Reciprocal Rank Fusion (RRF) over a 9-article, 37-section Markdown Knowledge Base (`kb/`), rendering clickable inline citations (`[Doc Title §Section]`) and abstaining honestly when evidence is insufficient.
 - **Defense-in-Depth Guardrails & Budget Protection:** Pre-flight screening blocks prompt injections, cross-tenant probes, and off-topic requests; post-flight verification validates every emitted citation and redacts secrets; per-IP rate limiting + daily live-LLM budget caps prevent surprise API bills on public deployments.
 - **Live Trace Inspector Panel:** An expandable developer drawer streams guardrail decisions, retrieved KB chunks with BM25/dense/RRF scores, sanitized tool calls with server-injected tenant scope badges, and latency/token/cost telemetry in real time.
 - **Automated Evaluation Suite & CI Gate:** 46 versioned golden test cases across 5 categories with a hard **100%** cross-tenant isolation gate, runnable with zero API keys via `MockProvider` or against live OpenAI (`gpt-6.1-terra`), Anthropic, or Gemini models.
@@ -31,7 +35,7 @@ flowchart LR
     Pre --> LLM["LLM Adapter<br/>OpenAI | Anthropic | Gemini | Mock"]
     LLM <-->|"Typed Tools"| Tools["Account Tools<br/>Mandatory org_id Scope + RBAC"]
     Tools --> DB["SQLAlchemy / SQLite<br/>(Postgres-ready)"]
-    RAG --> KB["Structured Markdown KB<br/>8 Docs / 33 Sections"]
+    RAG --> KB["Structured Markdown KB<br/>9 Docs / 37 Sections"]
     LLM --> Post["Post-Flight Verifier<br/>Citations + Redaction + Abstention"]
     Post --> UI
 ```
@@ -84,9 +88,17 @@ OPENAI_API_KEY=sk-... python evals/run_evals.py --provider openai --model gpt-6.
 - **Backend:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 (SQLite default, Postgres-ready), `rank-bm25`, NumPy hybrid dense index, provider-agnostic LLM adapters (OpenAI `gpt-6.1-terra`, Anthropic, Gemini, local Mock)
 - **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, `lucide-react`
 - **Evals & CI:** `pytest`, `ruff`, custom 46-case eval harness (`evals/`), GitHub Actions CI ([.github/workflows/ci.yml](.github/workflows/ci.yml))
-- **Deployment:** [docker-compose.yml](docker-compose.yml), [render.yaml](render.yaml) (Render backend) + Vercel Hobby (Next.js frontend)
+- **Deployment:** [docker-compose.yml](docker-compose.yml), [render.yaml](render.yaml) (Render backend) + [GitHub Pages](.github/workflows/pages.yml) (Next.js frontend)
 
 ---
+
+## Public demo
+
+The Pages build runs the billing, usage and help questions against three freshly seeded accounts. It publishes the answers, sample records and traces as a labeled, read-only walkthrough. No provider key or session token goes into the static files. The walkthrough stays available while the live server starts.
+
+To enable free-form chat, deploy [the backend blueprint](render.yaml) with an Anthropic key in Render. Set `BACKEND_CORS_ORIGINS` to the frontend origin, then set the GitHub Actions repository variable `ACCOUNTCOPILOT_API_URL` to the backend HTTPS origin and run **Publish demo**. The client switches to chat when the API responds. The accounts are shared, so use fictional details only. Trace history is disabled in production.
+
+The [free Render filesystem](https://render.com/docs/free) is temporary. Restarts can reset sample changes and local spending counters. Use a provider-side spending limit or a persistent database for a durable budget.
 
 ## Quickstart
 
@@ -111,13 +123,26 @@ npm run dev
 
 Open **http://localhost:3000** (API docs at **http://localhost:8000/docs**).
 
-### Option 2: Live OpenAI Mode (`gpt-6.1-terra`)
+### Option 2: Live replies
+
+To use Claude Haiku 5.5, put these settings in the Git-ignored root `.env` and set `ANTHROPIC_API_KEY` there. Keep the key on the backend.
+
+```dotenv
+LLM_PROVIDER=anthropic
+LLM_MODEL=claude-haiku-5-5
+RATE_LIMIT_PER_IP_PER_HOUR=20
+HAIKU_MONTHLY_BUDGET_USD=5
+```
+
+The app estimates Haiku spend per UTC month in its database. Each request, including a follow-up after a tool call, reserves $0.012 until usage is reported. When the remaining budget cannot cover a reservation, the app switches to simulated replies. This limit only covers traffic sharing the same persistent database. Separate evaluations, other apps and a fresh database have independent totals.
+
+For OpenAI, use the following setup instead.
 
 ```bash
 cp .env.example .env
 # Edit .env: set LLM_PROVIDER=openai, LLM_MODEL=gpt-6.1-terra, OPENAI_API_KEY=sk-...
 ```
-Restart the backend; the header status pill will show `OpenAI gpt-6.1-terra` alongside a toggle to switch back to Mock mode anytime.
+Restart the backend and refresh the page. The active model appears below the message box. Open **How it works** to switch to simulated replies.
 
 ### Option 3: Docker Compose
 
@@ -147,7 +172,7 @@ cd frontend && npm run lint && npx tsc --noEmit && npm run build
 accountcopilot/
 ├── backend/              # FastAPI API, tenant-scoped tools, hybrid RAG, guardrails, pytest suite
 ├── frontend/             # Next.js 15 portal, demo account switcher, streaming chat, Trace Inspector
-├── kb/                   # 8 structured NimbusCloud Markdown Knowledge Base articles (33 sections)
+├── kb/                   # 9 structured NimbusCloud Markdown Knowledge Base articles (37 sections)
 ├── evals/                # 46-case golden datasets, eval runner & generated benchmark reports
 ├── .github/workflows/    # GitHub Actions CI (backend tests, eval gate, frontend build)
 ├── docker-compose.yml    # Full-stack local container orchestration
@@ -162,7 +187,7 @@ accountcopilot/
 
 - [x] **Phase 0:** System architecture, security model, repository scaffold, Docker & CI skeleton
 - [x] **Phase 1:** Multi-tenant NimbusCloud backend, 3 seeded orgs, 10 typed tools, RBAC & isolation test suite
-- [x] **Phase 2:** 8-article Markdown Knowledge Base (`kb/`), heading-aware chunker, Hybrid RAG (BM25 + dense + RRF) & citation verifier
+- [x] **Phase 2:** 9-article Markdown Knowledge Base (`kb/`), heading-aware chunker, Hybrid RAG (BM25 + dense + RRF) & citation verifier
 - [x] **Phase 3:** Pre/post guardrails, rate limiter & live budget cap, OpenAI/Anthropic/Gemini/Mock adapters & SSE trace orchestrator
 - [x] **Phase 4:** Next.js 15 portal, demo account switcher, clickable inline citations, confirmation cards & live Trace Inspector drawer
 - [x] **Phase 5:** 46-case automated evaluation suite, CI eval gate, benchmark reports & Render/Docker deployment config

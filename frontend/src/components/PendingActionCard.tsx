@@ -17,7 +17,8 @@ interface PendingActionCardProps {
 function formatActionType(actionType: string): string {
   return actionType
     .replace(/_/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .replace("Api", "API");
 }
 
 function formatDetailValue(value: unknown): string {
@@ -66,7 +67,7 @@ export function PendingActionCard({
                   ? "Action Executed"
                   : isCancelled
                     ? "Action Cancelled"
-                    : "Confirmation Required"}
+                    : "Confirmation required"}
               </span>
               <span className="rounded bg-white/90 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-700 ring-1 ring-slate-200">
                 {formatActionType(action.action_type)}
@@ -75,20 +76,20 @@ export function PendingActionCard({
             <p className="mt-0.5 text-xs text-slate-700">{action.summary}</p>
           </div>
         </div>
-        <span className="shrink-0 font-mono text-[10px] text-slate-500">
+        <span className="hidden font-mono text-[10px] text-slate-500 sm:block">
           {action.resource_id}
         </span>
       </div>
 
       {/* Details Grid */}
       {detailEntries.length > 0 ? (
-        <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 bg-white/70 px-3.5 py-2.5 text-[11px] sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 bg-white/70 px-3.5 py-2.5 text-xs sm:grid-cols-2">
           {detailEntries.map(([key, value]) => (
-            <div key={key} className="flex items-baseline justify-between gap-2">
-              <span className="font-medium text-slate-500">
+            <div key={key} className="flex min-w-0 items-baseline justify-between gap-2">
+              <span className="shrink-0 font-medium text-slate-500 capitalize">
                 {key.replace(/_/g, " ")}
               </span>
-              <span className="truncate font-mono text-slate-800">
+              <span className="min-w-0 text-right text-slate-800">
                 {formatDetailValue(value)}
               </span>
             </div>
@@ -108,9 +109,8 @@ export function PendingActionCard({
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/5 bg-white/80 px-3.5 py-2.5">
         {isPending || isSubmitting ? (
           <>
-            <span className="text-[11px] text-slate-500">
-              Human-in-the-loop write guardrail · Action ID{" "}
-              <code className="font-mono text-slate-700">{action.action_id}</code>
+            <span className="text-xs text-slate-500">
+              Your decision is recorded in this demo account.
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -135,7 +135,7 @@ export function PendingActionCard({
                 ) : (
                   <>
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Approve Action
+                    Approve action
                   </>
                 )}
               </button>

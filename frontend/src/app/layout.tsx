@@ -1,22 +1,17 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/dm-sans/index.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AccountCopilot — NimbusCloud Support & Trace Console",
+  title: "AccountCopilot | NimbusCloud support demo",
   description:
-    "Multi-tenant AI SaaS support assistant with Hybrid RAG citations, server-scoped account tools, human-in-the-loop write approvals, and live execution trace inspection.",
+    "Explore a sample NimbusCloud account, ask support questions and see how AccountCopilot finds and checks each answer.",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="h-full">
-      <body className="h-full overflow-hidden bg-slate-50 text-slate-900 antialiased">
-        {children}
-      </body>
+    <html lang="en">
+      <body>{children}</body>
     </html>
   );
 }

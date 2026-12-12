@@ -1,4 +1,4 @@
-# Render Blueprint for one-click backend deployment (pair with Vercel Hobby for frontend/)
+# Free backend for the GitHub Pages demo. Supply the API key in Render.
 services:
   - type: web
     name: accountcopilot-backend
@@ -11,9 +11,11 @@ services:
       - key: APP_ENV
         value: production
       - key: LLM_PROVIDER
-        value: mock
+        value: anthropic
       - key: LLM_MODEL
-        value: gpt-6.1-terra
+        value: claude-haiku-5-5
+      - key: HAIKU_MONTHLY_BUDGET_USD
+        value: "5"
       - key: SESSION_SECRET
         generateValue: true
       - key: DAILY_LIVE_REQUEST_CAP
@@ -21,6 +23,6 @@ services:
       - key: RATE_LIMIT_PER_IP_PER_HOUR
         value: "20"
       - key: BACKEND_CORS_ORIGINS
-        sync: false
-      - key: OPENAI_API_KEY
+        value: https://coryzgithub.github.io
+      - key: ANTHROPIC_API_KEY
         sync: false

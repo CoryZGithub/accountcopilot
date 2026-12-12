@@ -9,7 +9,7 @@ from app.api.routes import router
 from app.core.config import Settings, get_settings
 from app.db.seed import seed_demo_data
 from app.db.session import DatabaseManager
-from app.guardrails.rate_limiter import UsageBudgetGuard
+from app.guardrails.rate_limiter import HaikuBudget, UsageBudgetGuard
 from app.rag.retriever import HybridRetriever
 from app.services.orchestrator import ChatOrchestrator
 
@@ -32,6 +32,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings=app_settings,
         retriever=retriever,
         budget_guard=budget_guard,
+        haiku_budget=HaikuBudget(db_manager.session_factory, app_settings.haiku_monthly_budget_usd)
+        if app_settings.haiku_monthly_budget_usd is not None else None,
     )
 
     application = FastAPI(

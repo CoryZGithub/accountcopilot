@@ -1,0 +1,9 @@
+{
+  "billing": {
+    "org_meridian": "Why did my latest invoice go up?",
+    "org_northstar": "Which of my invoices is past due?",
+    "org_acme": "How much was my last invoice?"
+  },
+  "usage": "How much of my API quota have I used?",
+  "docs": "What’s the webhook retry schedule?"
+}
