@@ -121,6 +121,7 @@ Tenant isolation is enforced **outside the model**:
 4. **Existence Hiding:** Looking up a specific resource ID (e.g., an invoice or ticket belonging to another tenant) returns the same typed `ResourceNotFound` response as a nonexistent ID, preventing cross-tenant enumeration.
 5. **Sanitized Tool & Trace Payloads:** Sensitive values (API key prefixes only, never full secrets; masked payment details) are redacted before entering both the LLM context and the Trace Inspector payload.
 6. **Bounded Execution:** Tool loops enforce `MAX_TOOL_STEPS = 4`, strict tool allowlists, and structured audit logging for any write action (such as `create_support_ticket`).
+7. **Per-Visitor Demo Data:** Each page load receives tokens signed with a new `sandbox_id`, which selects a private SQLite copy of the seed data (`app/db/sandbox.py`). Copies are created on first use and deleted after 30 idle minutes, or sooner if more than 200 exist. The configured `DATABASE_URL` holds only the account list and the app-wide spend counter.
 
 ---
 

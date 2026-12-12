@@ -27,6 +27,8 @@ class TenantContext(BaseModel):
     user_name: str
     email: str
     org_name: str
+    # Which private copy of the demo data this session reads and changes.
+    sandbox_id: str = ""
 
 
 def _b64url_encode(data: bytes) -> str:

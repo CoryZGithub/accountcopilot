@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any, Literal, cast
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import (
     get_account_repo,
     get_app_settings,
+    get_client_ip,
     get_db_session,
     get_orchestrator,
     get_retriever,
@@ -68,7 +70,8 @@ async def list_demo_accounts(
     session: Session = Depends(get_db_session),
     settings: Settings = Depends(get_app_settings),
 ) -> dict[str, Any]:
-    """Return seeded NimbusCloud demo accounts with server-signed session tokens."""
+    """Start a visit: demo accounts with signed tokens for one new private copy of the data."""
+    sandbox_id = uuid.uuid4().hex
     rows = (
         session.query(User, Organization)
         .join(Organization, User.org_id == Organization.org_id)
@@ -84,6 +87,7 @@ async def list_demo_accounts(
             user_name=user.name,
             email=user.email,
             org_name=org.name,
+            sandbox_id=sandbox_id,
         )
         token = create_session_token(ctx, settings.session_secret)
         accounts.append(
@@ -115,13 +119,12 @@ async def get_account_summary(
 @router.post("/api/chat/stream", tags=["chat"])
 async def stream_chat(
     payload: ChatStreamRequest,
-    request: Request,
+    client_ip: str = Depends(get_client_ip),
     ctx: TenantContext = Depends(get_tenant_context),
     repo: AccountRepository = Depends(get_account_repo),
     orchestrator: ChatOrchestrator = Depends(get_orchestrator),
 ) -> StreamingResponse:
     """Stream assistant tokens and structured trace events over Server-Sent Events."""
-    client_ip = request.client.host if request.client else "127.0.0.1"
     history = [item.model_dump() for item in payload.history]
     stream = orchestrator.stream_turn(
         message=payload.message,
@@ -184,7 +187,7 @@ async def list_recent_traces(
     settings: Settings = Depends(get_app_settings),
 ) -> dict[str, Any]:
     """Return recent persisted turn traces strictly scoped to the authenticated tenant."""
-    # Public demo visitors share seeded identities. Only expose their current SSE stream.
+    # The public demo has no real sign-in. Only expose the visitor's current SSE stream.
     if settings.app_env == "production":
         raise HTTPException(status_code=404, detail="Trace history is disabled.")
     return {"traces": repo.list_recent_traces(limit=20)}

@@ -1,11 +1,11 @@
-# Free backend for the GitHub Pages demo. Supply the API key in Render.
+# Backend for the GitHub Pages demo. This plan costs $7/month and never sleeps. Supply the API key in Render.
 services:
   - type: web
     name: accountcopilot-backend
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .
-    plan: free
+    plan: 0.5c-512mb
     healthCheckPath: /health
     envVars:
       - key: APP_ENV

@@ -98,9 +98,9 @@ Try **Billing** to open a sample invoice PDF, then **Account privacy** to see ho
 
 The Pages build runs billing, privacy, usage and help questions against three freshly seeded accounts. It publishes the answers, sample records and traces as a labeled, read-only walkthrough. No provider key or session token goes into the static files. The walkthrough stays available while the live server starts.
 
-To enable free-form chat, deploy [the backend blueprint](render.yaml) with an Anthropic key in Render. Set `BACKEND_CORS_ORIGINS` to the frontend origin, then set the GitHub Actions repository variable `ACCOUNTCOPILOT_API_URL` to the backend HTTPS origin and run **Publish demo**. The client switches to chat when the API responds. The accounts are shared, so use fictional details only. Trace history is disabled in production.
+To enable free-form chat, deploy [the backend blueprint](render.yaml) with an Anthropic key in Render. Set `BACKEND_CORS_ORIGINS` to the frontend origin, then set the GitHub Actions repository variable `ACCOUNTCOPILOT_API_URL` to the backend HTTPS origin and run **Publish demo**. The client switches to chat when the API responds. Each page load gets its own copy of the sample accounts, so visitors never see each other's changes. Reloading starts fresh, and a copy is deleted after about 30 idle minutes. Use fictional details only. Trace history is disabled in production.
 
-The [free Render filesystem](https://render.com/docs/free) is temporary. Restarts can reset sample changes and local spending counters. Use a provider-side spending limit or a persistent database for a durable budget.
+The blueprint uses Render's $7/month plan so the backend never sleeps. Its filesystem is temporary without a paid disk, so restarts and deploys reset sample changes and local spending counters. Use a provider-side spending limit or a persistent database for a durable budget.
 
 ## Quickstart
 

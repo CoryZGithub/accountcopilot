@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     )
 
     app_env: str = "development"
+    render: bool = False  # Render sets RENDER=true on every service.
     log_level: str = "INFO"
     session_secret: str = "dev-session-secret-change-in-production"
 

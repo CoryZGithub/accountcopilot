@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router
 from app.core.config import Settings, get_settings
+from app.db.sandbox import SandboxStore
 from app.db.seed import seed_demo_data
 from app.db.session import DatabaseManager
 from app.guardrails.rate_limiter import HaikuBudget, UsageBudgetGuard
@@ -55,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application.state.settings = app_settings
     application.state.db_manager = db_manager
+    application.state.sandboxes = SandboxStore()
     application.state.retriever = retriever
     application.state.budget_guard = budget_guard
     application.state.orchestrator = orchestrator
