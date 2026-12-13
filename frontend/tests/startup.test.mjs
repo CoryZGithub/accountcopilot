@@ -14,8 +14,8 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser.close(); });
 
-async function openDemo(t, { healthDown = false, sessions, chat } = {}) {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+async function openDemo(t, { healthDown = false, sessions, chat, colorScheme = "light" } = {}) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme });
   t.after(() => page.close());
   page.setDefaultTimeout(10_000);
   await page.clock.install();
@@ -43,6 +43,44 @@ async function openDemo(t, { healthDown = false, sessions, chat } = {}) {
   await page.goto(root);
   return page;
 }
+
+test("night mode follows the system until overridden and preserves a draft", async t => {
+  const page = await openDemo(t, { colorScheme: "dark" });
+  const toggle = page.getByRole("button", { name: "Night mode" });
+  const input = page.getByLabel("Ask AccountCopilot");
+  await input.fill("My invoice");
+  await page.getByRole("button", { name: "Night mode", pressed: true }).waitFor();
+  const scheme = () => page.evaluate(() => getComputedStyle(document.body).colorScheme);
+  assert.equal(await scheme(), "dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.getByRole("button", { name: "Night mode", pressed: false }).waitFor();
+  assert.equal(await scheme(), "light");
+  await toggle.press("Space");
+  assert.equal(await scheme(), "dark");
+  assert.equal(await input.inputValue(), "My invoice");
+  await page.reload();
+  await page.getByRole("button", { name: "Night mode", pressed: true }).waitFor();
+  assert.equal(await scheme(), "dark");
+  await toggle.click();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  await page.locator(".suggestion:enabled").first().waitFor();
+  assert.equal(await scheme(), "light");
+  assert.equal(await toggle.getAttribute("aria-pressed"), "false");
+});
+
+test("night mode works for this visit if storage is unavailable", async t => {
+  const page = await openDemo(t);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw new Error("Storage blocked"); } });
+  });
+  await page.reload();
+  await page.locator(".suggestion:enabled").first().waitFor();
+  const toggle = page.getByRole("button", { name: "Night mode" });
+  await toggle.click();
+  assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+});
 
 test("a failed health check cannot block a valid session", async t => {
   const page = await openDemo(t, { healthDown: true });

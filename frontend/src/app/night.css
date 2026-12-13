@@ -1,0 +1,113 @@
+/* Keep the same contrast hierarchy for Tailwind panels, badges and status messages. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0a1020;
+  --panel: #131e33;
+  --line: #2b3b56;
+  --ink: #eff5ff;
+  --secondary: #c3d1e8;
+  --muted: #a1b3d0;
+  --link: #8dbbff;
+  --color-white: var(--panel);
+  --color-black: #fff;
+  --color-slate-50: #0f182a;
+  --color-slate-100: #21304a;
+  --color-slate-200: var(--line);
+  --color-slate-300: #516684;
+  --color-slate-400: #96aaca;
+  --color-slate-500: var(--muted);
+  --color-slate-600: #b6c7e2;
+  --color-slate-700: #cbd8ee;
+  --color-slate-800: #dce8fd;
+  --color-slate-900: var(--ink);
+  --color-blue-50: #192e52;
+  --color-blue-100: #213960;
+  --color-blue-200: #385d93;
+  --color-blue-600: #79acff;
+  --color-blue-700: var(--link);
+  --color-blue-900: #cfe4ff;
+  --color-emerald-50: #0c302e;
+  --color-emerald-100: #10453c;
+  --color-emerald-200: #226452;
+  --color-emerald-600: #4cdeae;
+  --color-emerald-700: #74ebc3;
+  --color-emerald-800: #a0f3d5;
+  --color-amber-50: #372b1b;
+  --color-amber-100: #493317;
+  --color-amber-200: #715328;
+  --color-amber-300: #966630;
+  --color-amber-600: #ffc05e;
+  --color-amber-700: #ffd17f;
+  --color-amber-800: #ffe2ab;
+  --color-rose-50: #391e30;
+  --color-rose-100: #512336;
+  --color-rose-200: #813a53;
+  --color-rose-600: #ff88a4;
+  --color-rose-700: #ffadc1;
+  --color-rose-800: #ffd1de;
+  --color-red-700: #ffa8a8;
+  --color-purple-50: #322553;
+  --color-purple-200: #594483;
+  --color-purple-700: #d7b9ff;
+}
+
+[data-theme="dark"] {
+  body { background: var(--canvas); color: var(--ink); }
+  * { scrollbar-color: #405475 transparent; }
+  :focus-visible { outline-color: var(--link); }
+  .topbar { background: #0e1629; border-color: var(--line); }
+  .demo-tag, .blue, .prose .source { color: #a4caff; background: #1b335b; }
+  .nav-button, .icon-button { color: var(--secondary); }
+  .nav-button:hover, .icon-button:hover, .nav-button[aria-expanded=true] {
+    color: #bcdaff;
+    background: #203355;
+  }
+  .trace-toggle, .avatar-wrap { border-color: var(--line); }
+  .trace-toggle[aria-expanded=true] { border-color: #456a9f; }
+  .avatar { background: #293e70; color: #c9d9ff; }
+  .avatar:hover { background: #354f8b; box-shadow: 0 0 0 3px #1b2947; }
+  .text-button, .guide section svg { color: var(--link); }
+  .text-button:hover, .view-link:hover { color: #c7e2ff; }
+
+  .landing {
+    --sky-height: clamp(365px, 56vh, 630px);
+    --sky-width: 100%;
+    background:
+      linear-gradient(transparent 10%, #0a10204d 46%, var(--canvas) 99%) center top / 100% var(--sky-height) no-repeat,
+      url(./stars.svg) center top / 660px 315px repeat-x,
+      radial-gradient(ellipse at 50% 10%, #314e9c, #202f68 50%, #364983) center top / 100% var(--sky-height) no-repeat,
+      url(../../public/sky.webp) center top / var(--sky-width) var(--sky-height) no-repeat;
+    background-blend-mode: normal, normal, multiply, normal;
+  }
+  @media (max-width: 695px) {
+    .landing { --sky-height: 360px; --sky-width: 165%; }
+  }
+  .mascot img { filter: drop-shadow(0 3px 24px #599bff6b); }
+  .welcome h1, .suggestion-text, .guide h3, .library strong { color: var(--ink); }
+  .welcome p { color: #d0def6; }
+  .composer {
+    background: #15223b;
+    border-color: #425b87;
+    box-shadow: 0 0 0 5px #88aeff0d, 0 16px 46px #01071455;
+  }
+  .composer:focus-within { border-color: #83b5ff; box-shadow: 0 0 0 4px #609fff26; }
+  .composer textarea::placeholder, .org-picker svg, .view-link, .corner, .disclosure, .library h3 { color: var(--muted); }
+  .org-picker { color: #dbe8ff; background: #1f304f; border-color: #354a6b; }
+  .org-picker:hover, .account-option:hover, .library button:hover { background: #223657; border-color: #466494; }
+  .suggestion { background: var(--panel); border-color: var(--line); }
+  .suggestion:enabled:hover { background: #182844; border-color: #5375ae; }
+  .suggestion:enabled:hover .corner { color: var(--link); }
+  .category, .prose, .account-option, .library button { color: var(--secondary); }
+  .violet { background: #332751; color: #c7a4ff; }
+  .teal { background: #123b40; color: #69e3cc; }
+
+  .chatting { background: linear-gradient(#111f39, var(--canvas) 210px); }
+  .question { background: #223c69; }
+  .prose th, .prose td, .account-option { border-color: var(--line); }
+  .prose th { background: #1d2e4b; }
+  .prose .bg-slate-900, pre.bg-slate-900 { background: #070e1d; color: #dce9ff; }
+  .prose .border-slate-800 { border-color: var(--line); }
+  .popup, .sheet { color: var(--ink); background: var(--panel); box-shadow: 0 18px 70px #0006; }
+  dialog::backdrop { background: #02081699; }
+  .account-option[aria-pressed=true] { background: #20375d; color: #c7e1ff; border-color: #5788d7; }
+}

@@ -1,9 +1,54 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
-import { Activity, BookOpen, CircleHelp, Building2, SquarePen } from "lucide-react";
+import { Activity, BookOpen, CircleHelp, Building2, Moon, SquarePen, Sun } from "lucide-react";
 import type { DemoAccount, HealthResponse, ProviderMode } from "@/lib/types";
 import { Dialog } from "./Dialog";
 import mark from "@/app/icon.svg";
+
+function ThemeToggle() {
+  const [night, setNight] = useState(false);
+  const [overridden, setOverridden] = useState(false);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    setNight(root.dataset.theme === "dark");
+    if (overridden) return;
+    try {
+      const saved = localStorage.getItem("accountcopilot.theme");
+      if (saved === "light" || saved === "dark") return;
+    } catch {
+      // Follow the device until a choice is made in this tab.
+    }
+    const system = window.matchMedia("(prefers-color-scheme: dark)");
+    function followSystem() {
+      root.dataset.theme = system.matches ? "dark" : "light";
+      setNight(system.matches);
+    }
+    followSystem();
+    system.addEventListener("change", followSystem);
+    return () => system.removeEventListener("change", followSystem);
+  }, [overridden]);
+
+  function toggle() {
+    const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    setOverridden(true);
+    setNight(theme === "dark");
+    try {
+      localStorage.setItem("accountcopilot.theme", theme);
+    } catch {
+      // The theme still works for this visit without persistent storage.
+    }
+  }
+
+  return (
+    <button type="button" className="nav-button theme-toggle" onClick={toggle}
+      aria-label="Night mode" aria-pressed={night} title={night ? "Switch to light mode" : "Switch to night mode"}>
+      <Moon size={19} />
+      <Sun size={19} />
+    </button>
+  );
+}
 
 interface HeaderBarProps {
   health: HealthResponse | null;
@@ -76,6 +121,7 @@ export function HeaderBar({
           <Activity size={18} />
           <span>Trace inspector</span>
         </button>
+        <ThemeToggle />
         <div className="avatar-wrap">
           <button
             className="avatar"

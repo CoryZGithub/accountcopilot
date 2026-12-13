@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 315" fill="#dbeaff">
+  <defs>
+    <path id="spark" d="M0-5Q.7-.7 4 0Q.7.7 0 5Q-.7.7-4 0Q-.7-.7 0-5"/>
+  </defs>
+  <g opacity=".7">
+    <use href="#spark" x="67" y="102"/>
+    <use href="#spark" x="458" y="45"/>
+    <use href="#spark" x="567" y="194"/>
+    <circle cx="27" cy="34" r="1.2"/>
+    <circle cx="129" cy="182" r="1.4"/>
+    <circle cx="204" cy="74" r="1.1"/>
+    <circle cx="307" cy="20" r="1"/>
+    <circle cx="497" cy="128" r="1.4"/>
+    <circle cx="608" cy="62" r="1.2"/>
+  </g>
+  <path stroke="#bcd9ff" opacity=".48" stroke-linecap="round" stroke-width="1.7"
+    d="M5 136h.1M29 208h.1M87 78h.1M103 225h.1M149 52h.1M164 127h.1M228 204h.1M241 31h.1M259 116h.1M358 52h.1M419 113h.1M452 225h.1M492 86h.1M529 19h.1M549 105h.1M604 158h.1M630 247h.1M651 57h.1"/>
+</svg>
