@@ -176,7 +176,7 @@ class ChatOrchestrator:
 
         # 2. Hybrid RAG Retrieval
         section = account_section(message, conv_history)
-        query = f"Account guide {section} initials" if section else message
+        query = f"Account guide {section}" if section else message
         retrieval = self.retriever.retrieve(query, top_k=self.settings.rag_top_k)
         retrieval_dict = retrieval.to_trace_dict()
         trace_record["retrieval"] = retrieval_dict

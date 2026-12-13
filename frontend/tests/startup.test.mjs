@@ -90,6 +90,74 @@ test("a failed health check cannot block a valid session", async t => {
   assert.doesNotMatch(await page.locator(".disclosure").innerText(), /simulated/i);
 });
 
+test("trying a live example preserves the draft and copies only the rendered answer", async t => {
+  const page = await openDemo(t, {
+    chat: (route, headers) => route.fulfill({
+      headers, contentType: "text/event-stream", body: Object.values(samples[0].turns)[0],
+    }),
+  });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async text => { window.copiedText = text; },
+    } });
+  });
+  const draft = page.getByLabel("Ask AccountCopilot");
+  await draft.fill("Keep my unfinished question");
+  await page.locator("button.send:enabled").waitFor();
+  await page.getByRole("button", { name: /Billing/ }).click();
+  await page.getByRole("button", { name: "Copy answer" }).click();
+  assert.equal(await draft.inputValue(), "Keep my unfinished question");
+  const copied = await page.evaluate(() => window.copiedText);
+  assert.equal(copied, await page.locator(".answer .prose").innerText());
+  assert.match(copied, /INV-2026-1201/);
+  assert.doesNotMatch(copied, /\*\*|Download PDF|View trace/);
+});
+
+test("recorded usage shows overages and stays scoped when accounts change", async t => {
+  const page = await openDemo(t, { sessions: route => route.abort(), colorScheme: "dark" });
+  await page.getByRole("button", { name: "More examples" }).click();
+  const menu = page.getByRole("dialog");
+  assert.equal(await menu.locator(".library button").count(), Object.keys(samples[0].turns).length);
+  await menu.getByRole("button", { name: /API quota/ }).click();
+  const usage = page.getByRole("region", { name: "Plan usage" });
+  await usage.waitFor();
+  assert.match(await usage.innerText(), /118\.5%/);
+  assert.match(await usage.innerText(), /185,000 calls over quota/);
+  await page.locator(".org-picker").click();
+  await page.locator(".account-option").nth(1).click();
+  await page.getByRole("button", { name: "View account", exact: true }).click();
+  await usage.waitFor();
+  assert.match(await usage.innerText(), /42\.1%/);
+  assert.doesNotMatch(await usage.innerText(), /over quota|185,000/);
+});
+
+test("account overview explains the bill and leads to readable connection and ticket details", async t => {
+  const page = await openDemo(t, { sessions: route => route.abort() });
+  await page.setViewportSize({ width: 1180, height: 840 });
+  await page.getByRole("button", { name: "View account", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Account details" });
+  const seats = panel.getByRole("listitem").filter({ hasText: "Seats" });
+  assert.match(await seats.innerText(), /19 of 25/);
+  assert.doesNotMatch(await seats.innerText(), /%/);
+  assert.match(await panel.innerText(), /analytics reports/);
+  assert.match(await panel.innerText(), /\$299 for monthly data processing and storage plus \$74 for 185,000 extra requests at \$0\.40 per 1,000/);
+
+  await panel.getByRole("button", { name: "1 webhook is paused" }).click();
+  const paused = panel.getByRole("article").filter({ hasText: "Paused automatically" });
+  assert.match(await paused.innerText(), /10 failed deliveries in a row/);
+  assert.match(await paused.innerText(), /Gateway timed out \(HTTP 504\)/);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await panel.getByRole("button", { name: "API keys" }).click();
+  const key = panel.getByRole("article").filter({ hasText: "Staging CI Runner" });
+  assert.match(await key.innerText(), /automated checks against test data/);
+  assert.doesNotMatch(await key.innerText(), /key_mer_ci/);
+  await key.getByText("Technical details").click();
+  assert.match(await key.innerText(), /key_mer_ci/);
+  await panel.getByRole("button", { name: "Support tickets" }).click();
+  assert.match(await panel.innerText(), /Our dashboard sometimes misses alerts/);
+  assert.match(await panel.innerText(), /High \(P2\)/);
+});
+
 test("a submitted question waits for a session and is sent exactly once", async t => {
   let calls = 0;
   const sent = [];
@@ -128,8 +196,9 @@ test("a stalled request times out and reconnects without switching the selected 
   await page.locator(".suggestion:enabled").first().waitFor();
   await page.locator(".org-picker").click();
   await page.locator(".account-option").nth(1).click();
+  const signedIn = page.waitForResponse("**/api/account/summary");
   await page.clock.fastForward(16_000);
-  await page.getByText("More examples").waitFor();
+  await signedIn;
   assert.equal(await page.locator(".org-picker").innerText(), accounts[1].org_name);
   assert.equal(calls, 2);
 });
@@ -217,7 +286,7 @@ test("each account can download all its invoices without a built-in PDF viewer",
       await page.locator(".account-option").nth(index).click();
     }
     await page.getByRole("button", { name: "View account", exact: true }).click();
-    await page.locator("summary").first().click();
+    await page.getByRole("button", { name: "Invoices", exact: true }).click();
     for (const invoice of summary.invoices) {
       const link = page.getByRole("link", { name: "Download PDF " + invoice.invoice_id });
       await downloadInvoice(page, link, summary.org, invoice);

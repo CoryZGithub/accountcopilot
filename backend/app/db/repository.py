@@ -30,6 +30,7 @@ from app.db.models import (
     User,
     Webhook,
 )
+from app.db.seed import KEY_PURPOSES, SERVICE_DESCRIPTIONS
 
 
 def _iso_now() -> str:
@@ -76,6 +77,7 @@ class AccountRepository:
         return {
             "org_id": org.org_id,
             "name": org.name,
+            "service_description": SERVICE_DESCRIPTIONS.get(org.org_id),
             "plan_tier": org.plan_tier,
             "status": org.status,
             "seat_limit": org.seat_limit,
@@ -154,6 +156,7 @@ class AccountRepository:
             {
                 "key_id": r.key_id,
                 "name": r.name,
+                "purpose": KEY_PURPOSES.get(r.key_id),
                 "key_prefix": r.key_prefix,
                 "scopes": json.loads(r.scopes_json),
                 "status": r.status,
@@ -468,7 +471,7 @@ class AccountRepository:
         ]
 
     # ------------------------------------------------------------------
-    # Full Portal Summary (Frontend Left Sidebar)
+    # Full portal summary
     # ------------------------------------------------------------------
 
     def get_full_portal_summary(self) -> dict[str, Any]:
@@ -487,6 +490,7 @@ class AccountRepository:
             "org": {
                 "org_id": org.org_id,
                 "name": org.name,
+                "service_description": SERVICE_DESCRIPTIONS.get(org.org_id),
                 "plan_tier": org.plan_tier,
                 "status": org.status,
                 "seat_limit": org.seat_limit,

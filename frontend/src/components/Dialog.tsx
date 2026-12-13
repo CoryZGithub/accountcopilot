@@ -5,10 +5,10 @@ interface DialogProps {
   title: string;
   children: ReactNode;
   onClose: () => void;
-  drawer?: boolean;
+  layout?: "popup" | "sheet" | "account";
 }
 
-export function Dialog({ title, onClose, children, drawer }: DialogProps) {
+export function Dialog({ title, onClose, children, layout = "popup" }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -21,14 +21,14 @@ export function Dialog({ title, onClose, children, drawer }: DialogProps) {
     <dialog
       ref={ref}
       aria-label={title}
-      className={drawer ? "sheet" : "popup"}
+      className={layout === "account" ? "popup account-dialog" : layout}
       onCancel={onClose}
       onClick={(event) => {
         if (event.target === ref.current) onClose();
       }}
     >
       <div className="flex h-full min-h-0 flex-col">
-        {!drawer && (
+        {layout === "popup" && (
           <header className="flex items-center justify-between gap-2 border-b border-slate-200 px-6 py-4">
             <h2 className="text-lg font-bold tracking-tight">{title}</h2>
             <button className="icon-button" onClick={onClose} aria-label="Close">

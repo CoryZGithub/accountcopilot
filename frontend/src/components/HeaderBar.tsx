@@ -138,8 +138,8 @@ export function HeaderBar({
         <Dialog title="How this demo works" onClose={() => setGuide(false)}>
           <div className="guide overflow-y-auto p-6 text-sm leading-relaxed text-slate-600">
             <p>
-              AccountCopilot is a support assistant for NimbusCloud, a fictional cloud platform. Try
-              it as a customer using sample data.
+              AccountCopilot supports NimbusCloud, a fictional service that stores data and runs
+              processing jobs for apps. Try it as a customer using sample data.
             </p>
             <section>
               <Building2 />

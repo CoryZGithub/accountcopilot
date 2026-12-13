@@ -4,9 +4,11 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS v4 SaaS support c
 
 ## Exploring the demo
 
-- Start with a suggested question or type your own. **More examples** includes permission checks and a key revocation that requires confirmation.
+- Start with a suggested question or type your own. Trying an example keeps your draft. **More examples** lists the available recordings during startup and adds live scenarios once connected.
+- Choose **Usage** to see a breakdown of API calls and storage. Stripes mark the portion over quota. **View account** also shows seats.
+- Use **Copy** beside a completed answer to copy its text and citation labels.
 - Select the company name to switch between sample accounts. Each switch clears the conversation and uses a separate signed session.
-- Open **View account** or the initials in the header for billing, usage, keys, webhooks and tickets.
+- Open **View account** or the initials in the header for a summary of the service, plan and latest charges. Choose **Invoices**, **API keys**, **Webhooks** or **Support tickets** to inspect the records. Key IDs and webhook event names are under **Technical details**.
 - Select a citation to read the source article. **View trace** opens the permission checks, account tool results, retrieval scores and timing for that answer.
 - **How it works** explains the demo and lets you switch to simulated replies when a live model is configured.
 

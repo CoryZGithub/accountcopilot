@@ -20,6 +20,12 @@ _SECRET = re.compile(r"\b(?:full|unmasked|plain[ -]?text|lost|forgot|recover|rev
 def account_section(message: str, history: list[dict[str, str]]) -> str | None:
     """Use only the previous user topic for a short follow-up, never its action or IDs."""
     text = " ".join(message.lower().split())
+    if re.fullmatch(
+        r"(?:what is nimbuscloud|what does nimbuscloud do|what is nimbuscloud used for|"
+        r"what service (?:does nimbuscloud provide|am i (?:using|paying for)|is being used))[?.!]*",
+        text,
+    ):
+        return "NimbusCloud service"
     directions = _DIRECTIONS.search(text)
     secret = _SECRET.search(text)
     if not directions and not secret:

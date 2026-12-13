@@ -70,6 +70,21 @@ def test_demo_invoice_explains_the_latest_charge_only(client: TestClient, demo_t
     assert any("Overage Billing Rates" in label for label in post["verified_citations"])
 
 
+def test_service_explanation_is_grounded(client: TestClient, demo_tokens: dict[str, str]) -> None:
+    for question in ("What is NimbusCloud?", "What service am I paying for?"):
+        response = client.post(
+            "/api/chat/stream",
+            headers={"Authorization": f"Bearer {demo_tokens['org_meridian']}"},
+            json={"message": question},
+        )
+        events = _parse_sse(response.text)
+        text = "".join(data["delta"] for name, data in events if name == "token")
+        assert "processes and stores data" in text and "monthly allowance" in text
+        assert not any(name == "tool_call" for name, _ in events)
+        post = next(data for name, data in events if name == "guardrail_post")
+        assert "[Account guide §NimbusCloud service]" in post["verified_citations"]
+
+
 def test_demo_webhook_help_is_read_only(client: TestClient, demo_tokens: dict[str, str]) -> None:
     for question in ("What’s the webhook retry schedule?", "How does webhook retry backoff and auto-pause work?"):
         response = client.post(

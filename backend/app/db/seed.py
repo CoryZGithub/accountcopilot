@@ -8,6 +8,24 @@ from sqlalchemy.orm import Session
 
 from app.db.models import ApiKey, Invoice, Organization, SupportTicket, User, Webhook
 
+# Context for the fictional accounts, shared by account views and support answers.
+SERVICE_DESCRIPTIONS = {
+    "org_meridian": "Meridian sends customer activity to NimbusCloud in batches. "
+    "NimbusCloud processes those events and stores the results for analytics reports.",
+    "org_acme": "Acme sends sensor readings from its robots to NimbusCloud. "
+    "NimbusCloud processes and stores the readings for fleet monitoring.",
+    "org_northstar": "Northstar’s web app sends gameplay events to NimbusCloud. "
+    "NimbusCloud stores those events and processes them for player activity reports.",
+}
+
+KEY_PURPOSES = {
+    "key_mer_ci": "Runs automated checks against test data before a release.",
+    "key_mer_prod": "Uploads batches of customer activity for processing.",
+    "key_mer_legacy": "Runs the older reporting system that summarizes customer activity.",
+    "key_acme_fleet": "Sends sensor readings from robots to the fleet monitoring system.",
+    "key_ns_app": "Records gameplay events and retrieves player activity reports.",
+}
+
 
 def seed_demo_data(session: Session) -> None:
     """Idempotently populate 3 realistic multi-tenant NimbusCloud organizations."""
@@ -280,7 +298,7 @@ def seed_demo_data(session: Session) -> None:
             url="https://api.northstar.dev/webhooks/nimbus",
             events_json=json.dumps(["invoice.payment_failed"]),
             status="active",
-            failure_count=1,
+            failure_count=0,
             last_status_code=200,
             last_delivery_at="2026-12-05T14:22:00Z",
         ),
@@ -292,8 +310,9 @@ def seed_demo_data(session: Session) -> None:
             ticket_id="TKT-4012",
             org_id="org_meridian",
             created_by_user_id="usr_elena",
-            subject="Webhook endpoint intermittently returning 504",
-            description="Our nimbus-events webhook timed out during peak batch ingestion.",
+            subject="Missing notifications after large data uploads",
+            description="Our dashboard sometimes misses alerts when a processing job finishes. "
+            "During large uploads, the nimbus-events webhook reports a gateway timeout (HTTP 504).",
             category="integrations",
             priority="P2",
             status="in_progress",
@@ -304,8 +323,9 @@ def seed_demo_data(session: Session) -> None:
             ticket_id="TKT-5088",
             org_id="org_acme",
             created_by_user_id="usr_marcus",
-            subject="Request EU-Central dedicated IP allowlist",
-            description="Need static egress IPs for our Frankfurt compliance boundary.",
+            subject="Fixed IP addresses for our Frankfurt network",
+            description="Our firewall only accepts traffic from approved addresses. "
+            "Can we get a fixed set of addresses for NimbusCloud traffic in the EU region?",
             category="compliance",
             priority="P3",
             status="open",
@@ -317,7 +337,8 @@ def seed_demo_data(session: Session) -> None:
             org_id="org_northstar",
             created_by_user_id="usr_priya",
             subject="Update corporate card for November invoice",
-            description="Need to switch our billing card before the grace period ends.",
+            description="Our November payment failed. We need help changing the card "
+            "and retrying the payment before the grace period ends.",
             category="billing",
             priority="P2",
             status="open",

@@ -1,3 +1,5 @@
+import type { InvoiceItem } from "./types";
+
 export function formatCurrencyCents(cents: number): string {
   const dollars = cents / 100;
   return new Intl.NumberFormat("en-US", {
@@ -6,6 +8,16 @@ export function formatCurrencyCents(cents: number): string {
     minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(dollars);
+}
+
+export function formatInvoiceCharges(invoice: InvoiceItem): string {
+  const base = formatCurrencyCents(Math.round(invoice.base_amount_usd * 100));
+  const subscription = `${base} for monthly data processing and storage`;
+  const calls = invoice.overage_requests;
+  if (!calls) return subscription + ". No extra usage charges.";
+  const overageCents = Math.round(invoice.overage_amount_usd * 100);
+  const rate = formatCurrencyCents(Math.round(overageCents * 1000 / calls));
+  return `${subscription} plus ${formatCurrencyCents(overageCents)} for ${calls.toLocaleString("en-US")} extra requests at ${rate} per 1,000.`;
 }
 
 export function formatCompactNumber(value: number): string {

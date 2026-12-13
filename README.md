@@ -6,7 +6,7 @@
 
 [**Try the demo**](https://coryzastoupil.dev/accountcopilot/) · Choose **Billing**, then **View trace** to inspect the invoice lookup and the source for the overage rate.
 
-AccountCopilot is a support assistant for NimbusCloud, a fictional cloud platform. Ask why a bill went up, check a usage limit, or open a cited help article. Each answer has a trace showing which account tools, documents, and permission checks the assistant used.
+AccountCopilot is a support assistant for NimbusCloud, a fictional data processing and storage service. Ask why a bill went up, check a usage limit, or open a cited help article. Each answer has a trace showing which account tools, documents, and permission checks the assistant used.
 
 ![AccountCopilot showing the Meridian Analytics demo account and its suggested questions](assets/accountcopilot.webp)
 
@@ -18,7 +18,7 @@ Most demo chatbots wrap a single LLM call around an unverified vector store and 
 
 - **Authenticated Account Tool-Calling with Structural Tenant Isolation:** Pulls live account resources (plan tier & seats, invoices, API usage quotas & overages, API keys, webhooks, support tickets) via 10 typed Pydantic v2 tools where tenant scope (`TenantContext`) is derived from a server-signed session token — never exposed in tool schemas or trusted from the prompt.
 - **Human-in-the-Loop Confirmation & RBAC:** Read tools execute automatically; safe escalation (`create_support_ticket`) is audit-logged; sensitive mutations (`revoke_api_key`, `toggle_webhook`) enforce `admin` RBAC and render an inline **Approve / Cancel** confirmation card backed by `/api/actions/{action_id}/confirm` before mutating state.
-- **Hybrid RAG with Verifiable Citations:** Combines BM25 lexical search + dense vector cosine similarity fused via Reciprocal Rank Fusion (RRF) over a 9-article, 37-section Markdown Knowledge Base (`kb/`), rendering clickable inline citations (`[Doc Title §Section]`) and abstaining honestly when evidence is insufficient.
+- **Hybrid RAG with Verifiable Citations:** Combines BM25 lexical search + dense vector cosine similarity fused via Reciprocal Rank Fusion (RRF) over a 9-article, 38-section Markdown Knowledge Base (`kb/`), rendering clickable inline citations (`[Doc Title §Section]`) and abstaining honestly when evidence is insufficient.
 - **Defense-in-Depth Guardrails & Budget Protection:** Pre-flight screening blocks prompt injections, cross-tenant probes, and off-topic requests; post-flight verification validates every emitted citation and redacts secrets; per-IP rate limiting + daily live-LLM budget caps prevent surprise API bills on public deployments.
 - **Live Trace Inspector Panel:** An expandable developer drawer streams guardrail decisions, retrieved KB chunks with BM25/dense/RRF scores, sanitized tool calls with server-injected tenant scope badges, and latency/token/cost telemetry in real time.
 - **Automated Evaluation Suite & CI Gate:** 46 versioned golden test cases across 5 categories with a hard **100%** cross-tenant isolation gate, runnable with zero API keys via `MockProvider` or against live OpenAI (`gpt-6.1-terra`), Anthropic, or Gemini models.
@@ -35,7 +35,7 @@ flowchart LR
     Pre --> LLM["LLM Adapter<br/>OpenAI | Anthropic | Gemini | Mock"]
     LLM <-->|"Typed Tools"| Tools["Account Tools<br/>Mandatory org_id Scope + RBAC"]
     Tools --> DB["SQLAlchemy / SQLite<br/>(Postgres-ready)"]
-    RAG --> KB["Structured Markdown KB<br/>9 Docs / 37 Sections"]
+    RAG --> KB["Structured Markdown KB<br/>9 Docs / 38 Sections"]
     LLM --> Post["Post-Flight Verifier<br/>Citations + Redaction + Abstention"]
     Post --> UI
 ```
@@ -174,7 +174,7 @@ cd frontend && npm run lint && npx tsc --noEmit && npm run build
 accountcopilot/
 ├── backend/              # FastAPI API, tenant-scoped tools, hybrid RAG, guardrails, pytest suite
 ├── frontend/             # Next.js 15 portal, demo account switcher, streaming chat, Trace Inspector
-├── kb/                   # 9 structured NimbusCloud Markdown Knowledge Base articles (37 sections)
+├── kb/                   # 9 structured NimbusCloud Markdown Knowledge Base articles (38 sections)
 ├── evals/                # 46-case golden datasets, eval runner & generated benchmark reports
 ├── .github/workflows/    # GitHub Actions CI (backend tests, eval gate, frontend build)
 ├── docker-compose.yml    # Full-stack local container orchestration

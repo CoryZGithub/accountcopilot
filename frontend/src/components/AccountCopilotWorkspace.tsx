@@ -25,7 +25,7 @@ import type {
 } from "@/lib/types";
 import { Dialog } from "./Dialog";
 import { HeaderBar } from "./HeaderBar";
-import { AccountSidebar } from "./AccountSidebar";
+import { AccountPanel } from "./AccountPanel";
 import { ChatPane } from "./ChatPane";
 import { TraceInspector } from "./TraceInspector";
 import { CitationModal } from "./CitationModal";
@@ -230,15 +230,18 @@ export function AccountCopilotWorkspace() {
     []
   );
 
+  const accountSummary = summary?.org.org_id === activeAccount?.org_id ? summary : null;
+  const recordedTurns = activeAccount && !activeAccount.session_token
+    ? examples.find(item => item.account.user_id === activeAccount.user_id)?.turns
+    : undefined;
+
   const handleSendMessage = useCallback(
     async (text: string) => {
       if (!activeAccount || isStreaming) return;
 
       const trimmed = text.trim();
       if (!trimmed) return;
-      const recording = !activeAccount.session_token
-        ? examples.find(item => item.account.user_id === activeAccount.user_id)?.turns[trimmed]
-        : undefined;
+      const recording = recordedTurns?.[trimmed];
       const recorded = typeof recording === "string";
 
       const history: ChatHistoryItem[] = messagesRef.current
@@ -510,7 +513,7 @@ export function AccountCopilotWorkspace() {
     [
       activeAccount,
       conversationId,
-      examples,
+      recordedTurns,
       isStreaming,
       loadAccountSummary,
       providerMode,
@@ -558,7 +561,7 @@ export function AccountCopilotWorkspace() {
           }))
         );
 
-        // Immediately refresh live account sidebar so revoked keys / mutations appear right away
+        // Refresh account details after a confirmed change.
         await loadAccountSummary(activeAccount.session_token);
       } catch (err) {
         const errorMessage =
@@ -633,9 +636,9 @@ export function AccountCopilotWorkspace() {
           isStreaming={isStreaming}
           loading={connection === "connecting"}
           onRetry={connection === "unavailable" ? reconnect : undefined}
-          recorded={!!activeAccount && !activeAccount.session_token}
+          recordedTurns={recordedTurns}
           simulated={health?.llm_provider === "mock" || providerMode === "mock"}
-          summary={summary?.org.org_id === activeAccount?.org_id ? summary : null}
+          summary={accountSummary}
           onSwitchAccount={() => setAccountPanel("switch")}
           onOpenAccount={section => setAccountPanel(section ?? "details")}
           onSelectTraceMessage={id => {
@@ -649,15 +652,15 @@ export function AccountCopilotWorkspace() {
         />
         {inspector && (dockTrace
           ? <div className="w-[400px] shrink-0">{inspector}</div>
-          : <Dialog drawer title="Trace inspector" onClose={() => setTraceOpen(false)}>{inspector}</Dialog>
+          : <Dialog layout="sheet" title="Trace inspector" onClose={() => setTraceOpen(false)}>{inspector}</Dialog>
         )}
       </div>
 
       {accountPanel && accountPanel !== "switch" && activeAccount && (
-        <Dialog drawer title="Account details" onClose={() => setAccountPanel(null)}>
-          <AccountSidebar
+        <Dialog layout="account" title="Account details" onClose={() => setAccountPanel(null)}>
+          <AccountPanel
             initialSection={accountPanel === "details" ? undefined : accountPanel}
-            summary={summary}
+            summary={accountSummary}
             loading={summaryLoading}
             error={summaryError}
             lastSyncedAt={lastSyncedAt}

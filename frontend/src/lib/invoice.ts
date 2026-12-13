@@ -53,12 +53,12 @@ export async function invoicePdf(org: AccountOrg, invoice: InvoiceItem, apiLimit
   const overdue = invoice.status === "past_due";
 
   draw(org.plan_tier + " subscription", 58, 453, 12, bold);
-  draw("Monthly platform access", 58, 436, 10, regular, muted);
+  draw("Data processing and storage", 58, 436, 10, regular, muted);
   draw("1 month", 310, 453, 11, regular, ink, true);
   draw(usd(base), 432, 453, 11, regular, ink, true);
   draw(usd(base), 554, 453, 12, bold, ink, true);
 
-  draw("API overage", 58, 390, 12, bold);
+  draw("Data API overage", 58, 390, 12, bold);
   draw(calls ? "Calls above the plan allowance" : "Within the plan allowance", 58, 373, 10, regular, muted);
   draw(calls.toLocaleString("en-US") + " calls", 310, 390, 11, regular, ink, true);
   draw(calls ? usd(overage * 1000 / calls) + " / 1,000 calls" : "-", 432, 390, 11, regular, ink, true);

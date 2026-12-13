@@ -30,6 +30,7 @@ export interface DemoAccountsResponse {
 export interface AccountOrg {
   org_id: string;
   name: string;
+  service_description?: string | null;
   plan_tier: string;
   status: string;
   seat_limit: number;
@@ -72,9 +73,11 @@ export interface InvoiceItem {
 export interface ApiKeyItem {
   key_id: string;
   name: string;
+  purpose?: string | null;
   key_prefix: string;
   scopes: string[];
   status: string;
+  created_at: string;
   last_used_at: string | null;
 }
 
@@ -84,16 +87,19 @@ export interface WebhookItem {
   events: string[];
   status: string;
   failure_count: number;
+  last_status_code: number | null;
   last_delivery_at: string | null;
 }
 
 export interface TicketItem {
   ticket_id: string;
   subject: string;
+  description: string;
   category: string;
   priority: string;
   status: string;
   created_at: string;
+  updated_at: string;
 }
 
 export interface PendingActionSummary {

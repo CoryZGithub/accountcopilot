@@ -5,8 +5,10 @@ import {
   ArrowUp,
   ArrowUpRight,
   Building2,
+  Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   LoaderCircle,
   RefreshCw,
   ShieldCheck,
@@ -19,6 +21,7 @@ import { Dialog } from "./Dialog";
 import { InvoiceButton } from "./InvoiceButton";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { PendingActionCard } from "./PendingActionCard";
+import { UsageReply } from "./UsagePanel";
 
 const mascot = (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/copilot.webp";
 
@@ -27,7 +30,7 @@ interface ChatPaneProps {
   messages: ChatMessage[];
   isStreaming: boolean;
   loading: boolean;
-  recorded: boolean;
+  recordedTurns?: Record<string, string>;
   simulated: boolean;
   summary: AccountSummaryResponse | null;
   onRetry?: () => void;
@@ -63,7 +66,7 @@ function Welcome({ recorded }: { recorded: boolean }) {
       <h1>Try AI customer support</h1>
       <p>{recorded
         ? "Pick a question to see how the assistant finds answers in a company’s database and help docs."
-        : "Ask about a bill or search the help docs. I’ll only look up records for the account you select."}</p>
+        : "Ask about your NimbusCloud data processing and storage plan. I’ll only look up records for the account you select."}</p>
     </div>
   );
 }
@@ -94,7 +97,63 @@ function InvoiceLinks({ summary, message, question }: {
   );
 }
 
+function Reply({ message, onOpenCitation }: Pick<ChatPaneProps, "onOpenCitation"> & { message: ChatMessage }) {
+  const body = useRef<HTMLDivElement>(null);
+  const [feedback, setFeedback] = useState("");
+
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(""), 2400);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
+  async function copyAnswer() {
+    if (!body.current) return;
+    try {
+      await navigator.clipboard.writeText(body.current.innerText);
+      setFeedback("Copied");
+    } catch {
+      if (!body.current) return;
+      window.getSelection()?.selectAllChildren(body.current);
+      setFeedback("Use your device’s Copy command.");
+    }
+  }
+
+  return (
+    <>
+      <header>
+        <Image src={mascot} width={38} height={29} unoptimized alt="" />
+        <span className="flex flex-wrap items-baseline gap-x-2.5">
+          AccountCopilot
+          {message.recorded && <span className="text-xs font-medium text-slate-500">Recorded example</span>}
+        </span>
+        {message.trace?.done && message.content && !message.trace.error && (
+          <button type="button" className="icon-button ml-auto" aria-label="Copy answer"
+            title="Copy answer" onClick={copyAnswer}>
+            {feedback === "Copied" ? <Check size={16} className="text-emerald-700" /> : <Copy size={16} />}
+            <span className="copy-label">{feedback === "Copied" ? "Copied" : "Copy"}</span>
+          </button>
+        )}
+      </header>
+      <span role="status" className={feedback && feedback !== "Copied" ? "text-xs text-slate-600" : "sr-only"}>
+        {feedback}
+      </span>
+      {message.content && (
+        <div ref={body}>
+          <MarkdownMessage
+            content={message.content}
+            citations={message.trace?.citations}
+            retrievedChunks={message.trace?.retrieval?.chunks}
+            onSelectCitation={onOpenCitation}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
 function Conversation({
+  activeAccount,
   messages,
   summary,
   onOpenAccount,
@@ -131,19 +190,7 @@ function Conversation({
             </p>
           ) : (
             <article key={message.id} className="answer" aria-busy={message.isStreaming}>
-              <header>
-                <Image src={mascot} width={38} height={29} unoptimized alt="" />
-                AccountCopilot
-                {message.recorded && <span className="text-xs font-medium text-slate-500">Recorded example</span>}
-              </header>
-              {message.content && (
-                <MarkdownMessage
-                  content={message.content}
-                  citations={message.trace?.citations}
-                  retrievedChunks={message.trace?.retrieval?.chunks}
-                  onSelectCitation={onOpenCitation}
-                />
-              )}
+              <Reply message={message} onOpenCitation={onOpenCitation} />
               {!message.content && message.isStreaming && (
                 <div className="flex items-center gap-2 text-sm text-slate-500">
                   <LoaderCircle size={16} className="animate-spin" />
@@ -156,6 +203,7 @@ function Conversation({
                 </p>
               )}
               {summary && <InvoiceLinks summary={summary} message={message} question={messages[index - 1]?.content ?? ""} />}
+              {activeAccount && <UsageReply trace={message.trace} orgId={activeAccount.org_id} />}
               {message.pendingActions?.map((action) => (
                 <PendingActionCard
                   key={action.action_id}
@@ -205,7 +253,7 @@ export function ChatPane(props: ChatPaneProps) {
     loading,
     onRetry,
     simulated,
-    recorded,
+    recordedTurns,
     isStreaming,
     onSwitchAccount,
     onOpenAccount,
@@ -216,15 +264,16 @@ export function ChatPane(props: ChatPaneProps) {
   const [library, setLibrary] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const welcome = !messages.length;
-  const examples = examplesFor(activeAccount).slice(0, recorded ? 3 : undefined);
+  const examples = examplesFor(activeAccount).filter(example =>
+    !recordedTurns || typeof recordedTurns[example.question] === "string");
   const disabled = !activeAccount || isStreaming;
-  const walkthroughOnly = recorded && !loading && !onRetry;
+  const walkthroughOnly = !!recordedTurns && !loading && !onRetry;
   const canSend = !disabled && !onRetry && !walkthroughOnly;
 
   function submit(text: string) {
     if (disabled || !text.trim()) return;
     setLibrary(false);
-    if (!recorded || text === input) setInput("");
+    if (text === input) setInput("");
     onSendMessage(text.trim());
   }
 
@@ -340,7 +389,7 @@ export function ChatPane(props: ChatPaneProps) {
           <section className="examples">
             <div className="flex items-center justify-between">
               <h2>Pick a question</h2>
-              {!recorded && <button className="text-button" disabled={disabled} onClick={() => setLibrary(true)}>
+              {examples.length > 3 && <button className="text-button" disabled={disabled} onClick={() => setLibrary(true)}>
                 More examples <ChevronRight size={15} />
               </button>}
             </div>
