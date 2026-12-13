@@ -4,7 +4,7 @@
 
 # AccountCopilot
 
-[**Try the demo**](https://coryzgithub.github.io/accountcopilot/) · Choose **Billing**, then **View trace** to inspect the invoice lookup and the source for the overage rate.
+[**Try the demo**](https://coryzastoupil.dev/accountcopilot/) · Choose **Billing**, then **View trace** to inspect the invoice lookup and the source for the overage rate.
 
 AccountCopilot is a support assistant for NimbusCloud, a fictional cloud platform. Ask why a bill went up, check a usage limit, or open a cited help article. Each answer has a trace showing which account tools, documents, and permission checks the assistant used.
 
