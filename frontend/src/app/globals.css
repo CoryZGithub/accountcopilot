@@ -189,6 +189,20 @@
   overflow-wrap: anywhere;
 }
 .popup > div { max-height: 88dvh; }
+.invoice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.invoice-actions .text-button { min-height: 36px; font-size: 13px; }
+.invoice-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  background: #205ad7;
+  color: white;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.invoice-download:hover { background: #1546b2; }
 .popup:has(.invoice-viewer) { width: min(680px, 100% - 24px); }
 .invoice-viewer:has(iframe) { height: min(78dvh, 920px); }
 .sheet { width: min(430px, 96vw); max-width: none; max-height: none; height: 100dvh; margin: 0 0 0 auto; border-radius: 0; }

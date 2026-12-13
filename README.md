@@ -94,7 +94,7 @@ OPENAI_API_KEY=sk-... python evals/run_evals.py --provider openai --model gpt-6.
 
 ## Public demo
 
-Try **Billing** to open a sample invoice PDF, then **Account privacy** to see how a request for another company’s invoices is blocked before any account lookup.
+Try **Billing** and select **Download PDF** below the reply to save a sample invoice. **View account → Invoices** lists every invoice for the selected company. Try **Account privacy** to see how a request for another company’s invoices is blocked before any account lookup.
 
 The Pages build runs billing, privacy, usage and help questions against three freshly seeded accounts. It publishes the answers, sample records and traces as a labeled, read-only walkthrough. No provider key or session token goes into the static files. The walkthrough stays available while the live server starts.
 

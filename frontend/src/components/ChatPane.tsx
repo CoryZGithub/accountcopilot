@@ -76,7 +76,7 @@ function InvoiceLinks({ summary, message, question }: {
   const trace = message.trace;
   if (!trace?.done || trace.guardrailPre?.status !== "PASS") return null;
   const lookup = trace.toolCalls.some(tool => tool.status === "ok" &&
-    tool.tenant_scope.org_id === summary.org.org_id && ["list_invoices", "get_invoice"].includes(tool.tool_name));
+    tool.tenant_scope.org_id === summary.org.org_id && ["list_invoices", "get_invoice_detail"].includes(tool.tool_name));
   const numbers = /\bINV-\d+-\d+\b/g;
   const ids = question.toUpperCase().match(numbers) ?? message.content.toUpperCase().match(numbers);
   const wantsPdf = /\b(invoices?|bills?|billing)\b/i.test(question) && /\b(pdfs?|download|print)\b/i.test(question);
@@ -87,7 +87,8 @@ function InvoiceLinks({ summary, message, question }: {
   return (
     <div className="mt-4 flex flex-wrap gap-3">
       {invoices.map(invoice => (
-        <InvoiceButton key={invoice.invoice_id} org={summary.org} invoice={invoice} showId={invoices.length > 1} />
+        <InvoiceButton key={invoice.invoice_id} org={summary.org} invoice={invoice}
+          apiLimit={summary.metrics.api_calls_limit} showId={invoices.length > 1} />
       ))}
     </div>
   );

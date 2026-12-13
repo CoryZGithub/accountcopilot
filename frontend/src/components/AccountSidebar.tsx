@@ -1,5 +1,5 @@
 import { ChevronDown, RefreshCw, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AccountSection, AccountSummaryResponse } from "@/lib/types";
 import { formatCurrencyCents, formatShortDate } from "@/lib/format";
 import { InvoiceButton } from "./InvoiceButton";
@@ -68,6 +68,7 @@ function AccountDetails({
   initialSection,
 }: AccountSummaryResponse & Pick<AccountSidebarProps, "onSwitch" | "initialSection">) {
   const target = useRef<HTMLDetailsElement>(null);
+  const [showInvoices, setShowInvoices] = useState(initialSection === "Invoices");
   useEffect(() => {
     const section = target.current;
     if (!section) return;
@@ -152,6 +153,7 @@ function AccountDetails({
         .filter((group) => group.rows.length || group.title !== "Pending approvals")
         .map((group) => (
           <details key={group.title} className="group border-b border-slate-200"
+            onToggle={group.title === "Invoices" ? event => setShowInvoices(event.currentTarget.open) : undefined}
             ref={group.title === initialSection ? target : undefined}>
             <summary className="flex cursor-pointer items-center justify-between py-4 font-semibold">
               {group.title} ({group.rows.length}){" "}
@@ -169,8 +171,10 @@ function AccountDetails({
                     {line}
                   </p>
                 ))}
-                {group.title === "Invoices" && (
-                  <div className="mt-2"><InvoiceButton org={org} invoice={invoices[row]} /></div>
+                {group.title === "Invoices" && showInvoices && (
+                  <div className="mt-2">
+                    <InvoiceButton org={org} invoice={invoices[row]} apiLimit={metrics.api_calls_limit} />
+                  </div>
                 )}
               </div>
             ))}

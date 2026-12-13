@@ -51,8 +51,8 @@ function includeInvoiceContext(question: string) {
   if (!/\b(?:invoices?|bills?|billing)\b/i.test(question) ||
       !/\b(?:pdfs?|download|print)\b/i.test(question)) return question;
   const context = "\n\n[Demo interface: These invoices are fictional. Never request payment. " +
-    "View invoice PDF is available under View account > Invoices. " +
-    "For a requested invoice, look up the invoice ID and amount. The interface adds the PDF button below your reply.]";
+    "Download PDF is available under View account > Invoices. " +
+    "For a requested invoice, look up the invoice ID and amount. The interface adds preview and download controls below your reply.]";
   return question.length + context.length <= 2000 ? question + context : question;
 }
 

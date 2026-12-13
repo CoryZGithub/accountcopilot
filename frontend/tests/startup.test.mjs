@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import { PDFDocument } from "pdf-lib";
 import { chromium } from "playwright-core";
 
 // Exercise the actual static export without contacting a provider or a live account.
@@ -137,24 +138,63 @@ test("an outage leaves recordings usable and offers a fresh connection", async t
   assert.equal(await page.locator(".answer").count(), 1);
 });
 
-test("recorded examples protect privacy and expose only the selected account's PDFs", async t => {
+async function downloadInvoice(page, link, org, invoice) {
+  const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
+  assert.equal(download.suggestedFilename(), invoice.invoice_id + ".pdf");
+  const bytes = await readFile(await download.path());
+  const pdf = await PDFDocument.load(bytes);
+  assert.equal(pdf.getPageCount(), 1);
+  assert.equal(pdf.getTitle(), `NimbusCloud | ${invoice.invoice_id} | Sample invoice`);
+  assert.equal(pdf.getSubject(), `${org.name} | ${invoice.period}`);
+  return bytes;
+}
+
+test("recorded chat protects privacy and downloads the same invoice directly and from preview", async t => {
   const page = await openDemo(t, { sessions: route => route.abort() });
   await page.getByRole("button", { name: /Account privacy/ }).click();
   await page.getByText("Recorded example", { exact: true }).waitFor();
   assert.match(await page.locator(".answer").innerText(), /only access/i);
   assert.equal(await page.getByRole("button", { name: /View invoice PDF/ }).count(), 0);
+  assert.equal(await page.locator("a[download]").count(), 0);
   await page.getByRole("button", { name: "New chat" }).click();
   await page.locator(".suggestion").first().click();
-  await page.getByRole("button", { name: /View invoice PDF/ }).first().click();
-  const link = page.getByRole("link", { name: "Download" });
-  await link.waitFor();
-  assert.equal(await link.getAttribute("download"), samples[0].summary.invoices[0].invoice_id + ".pdf");
-  assert.equal(await link.evaluate(async el => (await (await fetch(el.href)).text()).slice(0, 5)), "%PDF-");
+  const { org, invoices: [invoice] } = samples[0].summary;
+  const direct = page.getByRole("link", { name: "Download PDF " + invoice.invoice_id });
+  const bytes = await downloadInvoice(page, direct, org, invoice);
+  await page.getByRole("button", { name: "View invoice PDF " + invoice.invoice_id }).click();
+  const preview = page.getByRole("dialog").getByRole("link", { name: "Download PDF" });
+  assert.deepEqual(await downloadInvoice(page, preview, org, invoice), bytes);
   await page.keyboard.press("Escape");
   await page.locator(".org-picker").click();
   await page.locator(".account-option").nth(1).click();
-  await page.getByRole("button", { name: "View account", exact: true }).click();
-  await page.locator("summary").first().click();
-  assert.equal(await page.getByRole("button", { name: /View invoice PDF/ }).count(), samples[1].summary.invoices.length);
-  assert.doesNotMatch(await page.locator("body").innerText(), /INV-2026-1201/);
+  assert.equal(await page.locator("a[download]").count(), 0);
+});
+
+test("each account can download all its invoices without a built-in PDF viewer", async t => {
+  const page = await openDemo(t, { sessions: route => route.abort() });
+  await page.evaluate(() => Object.defineProperty(navigator, "pdfViewerEnabled", { value: false }));
+  for (const [index, { summary }] of samples.entries()) {
+    if (index) {
+      await page.locator(".org-picker").click();
+      await page.locator(".account-option").nth(index).click();
+    }
+    await page.getByRole("button", { name: "View account", exact: true }).click();
+    await page.locator("summary").first().click();
+    for (const invoice of summary.invoices) {
+      const link = page.getByRole("link", { name: "Download PDF " + invoice.invoice_id });
+      await downloadInvoice(page, link, summary.org, invoice);
+    }
+    assert.equal(await page.locator("a[download]").count(), summary.invoices.length);
+    await page.getByRole("button", { name: "Close account" }).click();
+  }
+});
+
+test("invoice download can retry a failed stationery request", async t => {
+  const page = await openDemo(t, { sessions: route => route.abort() });
+  await page.route("**/invoice-template.pdf", route =>
+    route.fulfill({ contentType: "text/html", body: "Starting" }), { times: 1 });
+  await page.locator(".suggestion").first().click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  const { org, invoices: [invoice] } = samples[0].summary;
+  await downloadInvoice(page, page.getByRole("link", { name: "Download PDF " + invoice.invoice_id }), org, invoice);
 });
